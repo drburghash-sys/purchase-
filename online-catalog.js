@@ -6,6 +6,16 @@
 'use strict';
 let manifestPromise=null;
 const cache=new Map();
+let verifiedPromise=null;
+async function readVerified(){
+ if(!verifiedPromise){
+  verifiedPromise=fetch('./catalog/verified-products.json',{cache:'no-store'}).then(r=>{
+   if(!r.ok)throw new Error('تعذر تحميل المنتجات الموثقة');
+   return r.json();
+  }).then(rows=>Array.isArray(rows)?rows:[]).catch(e=>{verifiedPromise=null;throw e});
+ }
+ return verifiedPromise;
+}
 const norm=(s)=>String(s||'').normalize('NFKC').toLowerCase()
  .replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d))
  .replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
@@ -79,26 +89,42 @@ function score(p,groups,original){
  return points;
 }
 async function search(query,limit=25){
- const original=tokens(query),m=await readManifest();
- if(!m.count)return {products:[],count:0,updatedAt:m.updatedAt||null,status:m.status||'empty'};
- if(!original.length)return {products:[],count:m.count,updatedAt:m.updatedAt};
- const groups=original.map(alternatives),counts=m.shardCounts||{};
- const indexedGroups=groups.map(opts=>{
-  const keys=[...new Set(opts.map(shardFor))].filter(x=>m.shards.includes(x));
-  return {keys,estimated:keys.reduce((n,k)=>n+(counts[k]||100000),0)};
- }).filter(x=>x.keys.length).sort((a,b)=>a.estimated-b.estimated);
- if(!indexedGroups.length)return {products:[],count:m.count,updatedAt:m.updatedAt};
- // All matching products must contain one token from each group, so we only
- // load shards covering the least populated group (not the whole dataset).
- const rows=await Promise.all(indexedGroups[0].keys.map(k=>loadShard(k,m.updatedAt||'0')));
+ const original=tokens(query);
+ // Load the public OFF catalog and independently verified product records from
+ // our own GitHub Pages origin. If one source fails the other remains usable.
+ const [main,extra]=await Promise.allSettled([readManifest(),readVerified()]);
+ if(main.status==='rejected'&&extra.status==='rejected')throw new Error('تعذر تحميل كتالوج المنتجات المنشور');
+ const m=main.status==='fulfilled'?main.value:{count:0,shards:[],shardCounts:{}};
+ const curated=extra.status==='fulfilled'?extra.value:[];
+ const total=(m.count||0)+curated.length; // Count of records before de-duplication.
+ if(!original.length)return {products:[],count:total,updatedAt:m.updatedAt||null,verifiedCount:curated.length};
+ const groups=original.map(alternatives);
  const candidates=new Map();
- for(const group of rows)for(const p of group)candidates.set(p.id,p);
- const list=[...candidates.values()].map(p=>({p,points:score(p,groups,original)}))
-  .filter(x=>x.points>=0)
+ const shards=Array.isArray(m.shards)?m.shards:[];
+ const counts=m.shardCounts||{};
+ if(shards.length&&m.count){
+  const indexedGroups=groups.map(opts=>{
+   const keys=[...new Set(opts.map(shardFor))].filter(k=>shards.includes(k));
+   return {keys,estimated:keys.reduce((n,k)=>n+(counts[k]||100000),0)};
+  }).filter(g=>g.keys.length).sort((a,b)=>a.estimated-b.estimated);
+  if(indexedGroups.length){
+   const parts=await Promise.allSettled(indexedGroups[0].keys.map(k=>loadShard(k,m.updatedAt||'0')));
+   for(const part of parts)if(part.status==='fulfilled')
+    for(const item of part.value)if(item&&item.id)candidates.set(item.id,item);
+  }
+ }
+ // Verified records override equivalent barcodes returned by other sources,
+ // preserving one stable product identity and an Arabic display name.
+ for(const product of curated)if(product&&product.id)candidates.set(product.id,product);
+ const list=[...candidates.values()]
+  .map(p=>({p,points:score(p,groups,original)})).filter(x=>x.points>=0)
   .sort((a,b)=>b.points-a.points||String(a.p.name).localeCompare(String(b.p.name),'ar'))
   .slice(0,Math.min(40,Math.max(1,limit))).map(x=>x.p);
- return {products:list,count:m.count,updatedAt:m.updatedAt,source:m.source||'Open Food Facts (ODbL)'};
+ return {
+  products:list,count:total,verifiedCount:curated.length,
+  updatedAt:m.updatedAt||null,source:'كتالوج منتجات مفتوح + سجلات منتجات موثقة',
+  status:main.status==='rejected'||extra.status==='rejected'?'partial':'ready'
+ };
 }
-
 window.RasidOnlineCatalog={search,manifest:readManifest};
 })();
