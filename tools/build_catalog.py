@@ -95,6 +95,39 @@ def tokens(row: dict) -> set[str]:
     return {part for part in clean(text).split() if len(part) >= 2}
 
 
+def fetch_hf_subset():
+    '''Read a limited set from OFF's officially published open HF dataset (ODbL).'''
+    base = 'https://datasets-server.huggingface.co'
+    dataset = 'openfoodfacts/product-database'
+    def get(endpoint, query):
+        url = base + '/' + endpoint + '?' + urllib.parse.urlencode(query)
+        with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': UA}), timeout=45) as r:
+            return json.load(r)
+    splits = get('splits', {'dataset': dataset}).get('splits', [])
+    choice = next((r for r in splits if r.get('split') == 'train' and r.get('config') in ('food','default')), None)
+    if not choice:
+        choice = next((r for r in splits if r.get('split') == 'train'), None)
+    if not choice:
+        raise RuntimeError('Dataset has no available train split')
+    print('OFF HF mirror split: ' + str(choice), flush=True)
+    found = []
+    for term in ('saudi-arabia','تونة','المراعي'):
+        try:
+            payload = get('search', {'dataset': dataset, 'config': choice['config'], 'split': choice['split'], 'query': term, 'offset': 0, 'length': 70})
+        except (urllib.error.URLError, ValueError) as exc:
+            print('HF query failed: ' + str(exc), flush=True)
+            continue
+        for item in payload.get('rows', []):
+            x = item.get('row') or {}
+            rawname = x.get('product_name_ar') or x.get('product_name') or x.get('product_names') or x.get('product_name_en')
+            if isinstance(rawname, list):
+                names = [z.get('text','') for z in rawname if isinstance(z,dict) and z.get('text')]
+                rawname = names[0] if names else ''
+            if isinstance(rawname, dict):
+                rawname = rawname.get('ar') or rawname.get('en') or ''
+            found.append({'code': x.get('code'), 'product_name': str(rawname or ''), 'brands': str(x.get('brands') or ''), 'quantity': str(x.get('quantity') or ''), 'categories': ''})
+    return found
+
 def main():
     existing = read_json(ITEMS, [])
     manifest = read_json(MANIFEST, {})
@@ -132,10 +165,18 @@ def main():
         if attempt < MAX_REQUESTS - 1:
             time.sleep(9)  # well under 10 searches/minute
     if not all_items:
-        print("No catalog data returned; existing website stays unchanged.", flush=True)
-        if failures:
-            raise SystemExit("No Open Food Facts records could be downloaded. Retry workflow later.")
-        return
+        print('Primary OFF API unavailable; attempting Open Food Facts official Hugging Face mirror.', flush=True)
+        try:
+            for entry in fetch_hf_subset():
+                product = adapt(entry)
+                if product:
+                    if product['id'] not in all_items:
+                        fresh += 1
+                    all_items[product['id']] = product
+        except Exception as exc:
+            print('Hugging Face fallback unavailable: ' + str(exc)[:200], flush=True)
+        if not all_items:
+            raise SystemExit('No verified catalog products returned from public sources; not publishing placeholders.')
 
     products = sorted(all_items.values(), key=lambda x: x["id"])
     if len(products) > MAX_PRODUCTS:
