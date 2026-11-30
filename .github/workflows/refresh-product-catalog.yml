@@ -12,6 +12,11 @@ on:
 permissions:
   contents: write
 
+# Avoid concurrent writers overwriting the same catalog files.
+concurrency:
+  group: rasid-product-catalog
+  cancel-in-progress: false
+
 jobs:
   refresh:
     runs-on: ubuntu-latest
