@@ -78,7 +78,7 @@ function itemInput(){
  '<input id="activeProductName" type="search" name="productName" autocomplete="off" spellcheck="false" enterkeyhint="search" '+
  'value="'+h(activeLine.name)+'" placeholder="مثلاً: تونة، حليب المراعي، أرز..." data-line="name"></div>'+
  '<div class="manual-online-panel"><div class="between"><strong>كتالوج المنتجات على الإنترنت</strong><span class="pill">بيانات منشورة على GitHub Pages</span></div>'+
- '<p class="hint">تظهر نتائج الكتالوج المنشور على الموقع أثناء الكتابة، بدون الاتصال المباشر بخدمة خارجية. لا يشمل أسعار المتاجر الحية.</p>'+
+ '<p class="hint">ابحث بالعربية أو الإنجليزية؛ النتائج من قاعدة منتجات عالمية مفتوحة منشورة في راصد، وليست من مشترياتك. وجود المنتج لا يعني توفره في متجر سعودي، والأسعار لا تُجلب من الإنترنت.</p>'+
  '<div class="mini-toolbar">'+btn('بحث في منتجات الإنترنت','onlineSearch','primary small')+'</div>'+
  '<div id="onlineCatalogMessage" class="hint">ابدأ بكتابة اسم منتج ليظهر من كتالوج الإنترنت عند توفره.</div>'+
  '<div id="onlineCatalogResults" class="manual-online-results"></div>'+
