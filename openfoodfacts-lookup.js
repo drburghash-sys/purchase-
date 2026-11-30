@@ -33,7 +33,7 @@ function adapt(row){
 async function request(url,kind){
  throttle(kind);
  let response;
- try{response=await fetch(url,{method:'GET',mode:'cors',cache:'no-store',credentials:'omit',headers:{'Accept':'application/json','X-User-Agent':'RasidPurchases/1.0 (https://github.com/drburghash-sys/purchase-)'}})}
+ try{response=await fetch(url,{method:'GET',mode:'cors',cache:'no-store',credentials:'omit',headers:{'Accept':'application/json'}})}
  catch(e){throw error('تعذر الاتصال بخدمة Open Food Facts من المتصفح. يمكن الاستمرار بالأصناف المحفوظة أو استيراد ملف مرخّص.','NETWORK_OR_CORS')}
  if(response.status===429||response.status===503)throw error('خدمة المنتجات مشغولة أو حدّدت الطلبات مؤقتًا. حاول لاحقًا.','REMOTE_LIMIT');
  if(!response.ok)throw error('لم تكتمل استجابة مصدر المنتجات (رمز '+response.status+').','HTTP_ERROR');
@@ -45,7 +45,7 @@ async function byBarcode(query){
  const key='barcode:'+barcode;if(cache.has(key))return cache.get(key);
  const url=HOST+'/api/v2/product/'+encodeURIComponent(barcode)+'.json?'+new URLSearchParams({
   fields:'code,product_name,product_name_ar,product_name_en,brands,quantity,categories,image_front_small_url',
-  app_name:'RasidPurchases',app_version:'1.0',app_platform:'web'
+  app_name:'RasidPurchases',app_version:'1.1',app_platform:'web'
  });
  const data=await request(url,'barcode');
  const product=data.status===0?null:adapt(data.product);
