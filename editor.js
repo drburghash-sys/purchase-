@@ -116,23 +116,25 @@ function externalSearch(q){
  var seq=++externalSearchSeq;clearTimeout(externalSearchTimer);
  var node=drawer.querySelector('#externalSuggestions');
  if(!node||!window.RasidExternalCatalog)return;
- if(String(q||'').trim().length<2){node.textContent='ابحث باسم منتج أو باركود في الكتالوج الخارجي.';return}
+ node.hidden=true;
+ if(String(q||'').trim().length<2)return;
  externalSearchTimer=setTimeout(async function(){
   try{
    var rows=await window.RasidExternalCatalog.search(q,9);
    if(seq!==externalSearchSeq)return;
    externalSearchResults=new Map(rows.map(function(p){return [p.id,p]}));
    var el=drawer.querySelector('#externalSuggestions');if(!el)return;
-   el.innerHTML=rows.length?rows.map(function(p){
-    return '<button type="button" class="manual-option" data-external-product="'+h(p.id)+'"><strong>'+h(p.name)+'</strong><small>'+h([p.brand,p.size,p.barcode].filter(Boolean).join(' • '))+' • '+h(p.source)+'</small></button>'
-   }).join(''):'<span class="hint">لا يوجد منتج مطابق في الكتالوج الخارجي.</span>';
-  }catch(error){var el=drawer.querySelector('#externalSuggestions');if(el&&seq===externalSearchSeq)el.textContent='تعذر البحث: '+error.message}
+   el.innerHTML=rows.map(function(p){
+    return '<button type="button" class="manual-option" data-external-product="'+h(p.id)+'"><strong>'+h(p.name)+'</strong><small>'+h([p.brand,p.size,p.barcode].filter(Boolean).join(' • '))+'</small></button>';
+   }).join('');
+   el.hidden=!rows.length;
+  }catch(error){var el=drawer.querySelector('#externalSuggestions');if(el)el.hidden=true}
  },200);
 }
 function renderSuggestionList(){
  var node=drawer.querySelector('#manualSuggestions');if(node)node.innerHTML=suggestions(activeLine.name);
- // Remote APIs are not called when the customer types a product name.
- // The input remains fully usable without the network.
+ // Only searches the optional imported IndexedDB catalog on this device; never calls an online API.
+ externalSearch(activeLine.name);
 }
 function searchSavedOnly(){
  var nameField=drawer.querySelector('#activeProductName');
