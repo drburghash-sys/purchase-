@@ -39,41 +39,66 @@ async function loadShard(key,updated){
  }
  return cache.get(identity);
 }
-function score(p,terms){
+const SYNONYMS={
+ 'تونه':['tuna'], 'tuna':['تونه'],
+ 'حليب':['milk'], 'milk':['حليب'],
+ 'ارز':['rice'], 'rice':['ارز'],
+ 'جبنه':['cheese'], 'cheese':['جبنه'],
+ 'زبادي':['yogurt'], 'yogurt':['زبادي'],
+ 'المراعي':['almarai','al marai'], 'almarai':['المراعي'],
+ 'قودي':['goody'], 'goody':['قودي'],
+ 'نادك':['nadec'], 'nadec':['نادك'],
+ 'اندومي':['indomie'], 'indomie':['اندومي'],
+ 'لوزين':['lusine'], 'lusine':['لوزين'],
+ 'ساديا':['sadia'], 'sadia':['ساديا'],
+ 'ماء':['water'], 'water':['ماء'],
+ 'عصير':['juice'], 'juice':['عصير'],
+ 'قهوه':['coffee'], 'coffee':['قهوه'],
+ 'بسكويت':['biscuits'], 'biscuits':['بسكويت']
+};
+function alternatives(term){
+ return [term,...(SYNONYMS[term]||[])];
+}
+function score(p,groups,original){
  const name=norm(p.name),brand=norm(p.brand),size=norm(p.size);
  const hay=name+' '+brand+' '+size+' '+String(p.barcode||'');
- if(!terms.every(term=>hay.includes(term)))return -1;
- let result=0;
- for(const term of terms){
-  if(name===term)result+=150;
-  else if(name.startsWith(term))result+=65;
-  else if((' '+name).includes(' '+term))result+=45;
-  else if(brand.includes(term))result+=25;
-  else result+=10;
+ if(!groups.every(opts=>opts.some(term=>hay.includes(term))))return -1;
+ let points=0;
+ for(const group of groups){
+  const term=group.find(x=>hay.includes(x));
+  if(!term)continue;
+  if(name===term)points+=150;
+  else if(name.startsWith(term))points+=70;
+  else if((' '+name).includes(' '+term))points+=45;
+  else if(brand.includes(term))points+=25;
+  else points+=10;
  }
- if(p.countries&&p.countries.includes('saudi'))result+=5;
- return result;
+ // Exact-language results first; bilingual alternatives are still discoverable.
+ for(const term of original)if(hay.includes(term))points+=12;
+ if(p.countries==='saudi')points+=3;
+ return points;
 }
 async function search(query,limit=25){
- const terms=tokens(query),m=await readManifest();
+ const original=tokens(query),m=await readManifest();
  if(!m.count)return {products:[],count:0,updatedAt:m.updatedAt||null,status:m.status||'empty'};
- if(!terms.length)return {products:[],count:m.count,updatedAt:m.updatedAt};
- const byBarcode=terms.length===1&&/^\d{8,14}$/.test(terms[0]);
- const keys=[...new Set(terms.map(shardFor))].filter(k=>m.shards.includes(k));
- if(byBarcode){
-  // barcode starts with a numeric character; data is indexed by barcode too.
-  keys.splice(1);
- }
- if(!keys.length)return {products:[],count:m.count,updatedAt:m.updatedAt};
- const counts=m.shardCounts||{};
- keys.sort((a,b)=>(counts[a]||Infinity)-(counts[b]||Infinity));
- // Every product is replicated in each shard for its searchable tokens. The
- // smallest matching shard is enough to test all search terms.
- const rows=await loadShard(keys[0],m.updatedAt||'0');
- const list=rows.map(p=>({p,score:score(p,terms)})).filter(x=>x.score>=0)
-  .sort((a,b)=>b.score-a.score||String(a.p.name).localeCompare(String(b.p.name),'ar'))
+ if(!original.length)return {products:[],count:m.count,updatedAt:m.updatedAt};
+ const groups=original.map(alternatives),counts=m.shardCounts||{};
+ const indexedGroups=groups.map(opts=>{
+  const keys=[...new Set(opts.map(shardFor))].filter(x=>m.shards.includes(x));
+  return {keys,estimated:keys.reduce((n,k)=>n+(counts[k]||100000),0)};
+ }).filter(x=>x.keys.length).sort((a,b)=>a.estimated-b.estimated);
+ if(!indexedGroups.length)return {products:[],count:m.count,updatedAt:m.updatedAt};
+ // All matching products must contain one token from each group, so we only
+ // load shards covering the least populated group (not the whole dataset).
+ const rows=await Promise.all(indexedGroups[0].keys.map(k=>loadShard(k,m.updatedAt||'0')));
+ const candidates=new Map();
+ for(const group of rows)for(const p of group)candidates.set(p.id,p);
+ const list=[...candidates.values()].map(p=>({p,points:score(p,groups,original)}))
+  .filter(x=>x.points>=0)
+  .sort((a,b)=>b.points-a.points||String(a.p.name).localeCompare(String(b.p.name),'ar'))
   .slice(0,Math.min(40,Math.max(1,limit))).map(x=>x.p);
  return {products:list,count:m.count,updatedAt:m.updatedAt,source:m.source||'Open Food Facts (ODbL)'};
 }
+
 window.RasidOnlineCatalog={search,manifest:readManifest};
 })();
