@@ -55,3 +55,11 @@
 #carryInput{font-size:17px;font-weight:700;direction:ltr;text-align:right}
 @media(max-width:900px){.finance-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:390px){.finance-grid .big{font-size:19px}}
+
+/* فصل كتالوج المرخص عن الأصناف الشخصية */
+.manual-external-results{min-height:46px;border-style:dashed;background:#fbfdfd}
+.manual-external-results>.hint{display:block;padding:10px 12px}
+.manual-external-results .manual-option{background:#f7fcfb}
+.manual-external-results .manual-option:hover{background:#e5f4ed}
+#externalCatalogProgress{overflow-wrap:anywhere}
+#externalCatalogFile{padding:8px}
