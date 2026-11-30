@@ -1,6 +1,6 @@
 /* راصد المشتريات — الإدخال اليدوي ودليل الأصناف. لا يحتاج تصوير الفاتورة. */
 'use strict';
-var MANUAL_DRAFT_KEY='rasid-manual-inprogress-v1',entry=null,activeLine=null,editLine=-1,entryPinned=false,externalSearchSeq=0,externalSearchTimer=null,externalSearchResults=new Map();
+var MANUAL_DRAFT_KEY='rasid-manual-inprogress-v1',entry=null,activeLine=null,editLine=-1,entryPinned=false,externalSearchSeq=0,externalSearchTimer=null,externalSearchResults=new Map(),offResults=new Map(),offSearchToken=0;
 var UNITS=['حبة','عبوة','كجم','جرام','لتر','مل','متر','دزينة'];
 function downloadFile(filename,content,type){
  var blob=new Blob([content],{type:type||'application/json;charset=utf-8'}),url=URL.createObjectURL(blob),link=document.createElement('a');
@@ -51,7 +51,7 @@ function openManualEdit(r){
 }
 function openEditor(r){openManualEdit(r)}
 function openImport(){openManualNew()}
-function closeManual(){drawer.hidden=true;drawer.innerHTML='';document.body.style.overflow='';entry=null;activeLine=null;editLine=-1}
+function closeManual(){offSearchToken++;drawer.hidden=true;drawer.innerHTML='';document.body.style.overflow='';entry=null;activeLine=null;editLine=-1}
 function openManualDrawer(){drawer.hidden=false;document.body.style.overflow='hidden';renderManual();drawer.scrollTop=0}
 function manualHead(){var knownStores=shops();return '<div class="twocol">'+
  field('اسم المتجر','store',entry.store,'text','data-purchase="store" list="knownStores" placeholder="اختر متجرًا سابقًا أو اكتب متجرًا جديدًا"')+
@@ -69,6 +69,10 @@ function itemInput(){return '<div class="manual-item-form">'+
  '<div class="field"><label>اسم الصنف — اكتب أو اختر اسمًا محفوظًا</label><input id="activeProductName" autocomplete="off" value="'+h(activeLine.name)+'" placeholder="مثال: تونة 80 جرام" data-line="name"></div>'+
  '<div id="manualSuggestions" class="manual-suggestions">'+suggestions(activeLine.name)+'</div>'+
  '<div id="externalSuggestions" class="manual-suggestions manual-external-results"><span class="hint">ابحث في كتالوج خارجي مُرخّص من الإعدادات.</span></div>'+
+ '<div class="manual-off-panel"><div class="between"><strong>منتجات Open Food Facts</strong>'+btn('بحث بالاسم أو الباركود','offSearch','secondary small')+'</div>'+
+ '<p class="hint">البحث بالضغط فقط. تحقق من اسم العبوة وحجمها، والأسعار تُدخلها من فاتورتك.</p>'+
+ '<div id="offResults" class="manual-off-results"></div>'+
+ '<div class="hint">المصدر: <a href="https://world.openfoodfacts.org/" target="_blank" rel="noopener noreferrer">Open Food Facts</a> (البيانات ODbL، الصور CC BY-SA). قد لا تتوفر بعض المنتجات السعودية.</div></div>'+
  '<div class="field"><label>الباركود (اختياري)</label><input id="activeBarcode" data-line="barcode" inputmode="numeric" value="'+h(activeLine.barcode||'')+'" placeholder="أدخل أو امسح الباركود"></div>'+
  '<div class="grid cols2">'+
  options('unit','نوع الكمية أو الوزن',activeLine.unit,UNITS.map(function(x){return [x,x]})).replace('name="unit"','name="unit" data-line="unit"')+
@@ -127,6 +131,35 @@ function manualChangeField(node){
  }
  persistManualDraft()
 }
+
+async function findOffProducts(){
+ var source=window.RasidOpenFoodFacts,target=drawer.querySelector('#offResults');
+ if(!target)return;
+ if(!source){target.textContent='مصدر Open Food Facts غير متاح';return}
+ var raw=String(activeLine.barcode||'').replace(/\D/g,''),q=raw.length>=8?raw:activeLine.name;
+ var token=++offSearchToken;
+ target.textContent='يتم البحث...';
+ try{
+  var list=/^\d{8,14}$/.test(raw)?await source.byBarcode(raw):await source.byText(q);
+  if(token!==offSearchToken||!entry)return;
+  offResults=new Map(list.map(function(p){return [p.id,p]}));
+  var panel=drawer.querySelector('#offResults');if(!panel)return;
+  panel.innerHTML=list.length?list.map(function(p){
+   var image=/^https:\/\/images\.openfoodfacts\.org\//.test(p.imageUrl||'')?
+    '<img src="'+h(p.imageUrl)+'" alt="صورة '+h(p.name)+'" loading="lazy" width="48" height="48" referrerpolicy="no-referrer">':'';
+   return '<button type="button" class="manual-off-result" data-off-product="'+h(p.id)+'">'+image+
+    '<span><strong>'+h(p.name)+'</strong><small>'+h([p.brand,p.size,p.barcode].filter(Boolean).join(' • '))+'</small></span>'+
+    '<span class="pill">اختيار</span></button>';
+  }).join(''):'<span class="hint">لا توجد نتائج؛ يمكنك إدخال الصنف يدويًا وحفظه.</span>';
+ }catch(err){if(token===offSearchToken){var panel=drawer.querySelector('#offResults');if(panel)panel.textContent=err.message}}
+}
+function selectExternal(p){
+ activeLine.productId='';activeLine.name=p.name;activeLine.brand=p.brand||'';activeLine.size=p.size||'';
+ activeLine.barcode=p.barcode||'';activeLine.catalogSource=p.source||'كتالوج خارجي';activeLine.sourceUrl=p.sourceUrl||'';activeLine.unit='عبوة';
+ var x=drawer.querySelector('#activeProductName'),b=drawer.querySelector('#activeBarcode'),u=drawer.querySelector('select[data-line="unit"]');
+ if(x)x.value=p.name;if(b)b.value=p.barcode||'';if(u)u.value='عبوة';
+ renderSuggestionList();persistManualDraft();
+}
 function productMatch(item){
  if(item.productId&&catalogById(item.productId))return catalogById(item.productId);
  var barcode=String(item.barcode||'').replace(/\D/g,'');
@@ -162,7 +195,7 @@ function doSave(){
  if(duplicate)return alert('هذه الفاتورة مسجلة بالفعل برقمها وتاريخها ومتجرها');
  out.items.forEach(function(i){
   var p=productMatch(i);
-  if(!p){p={id:'p-'+rid(),name:i.name.trim(),unit:i.unit||'حبة',category:i.category||'أخرى',brand:i.brand||'',size:i.size||'',barcode:i.barcode||'',source:i.catalogSource||'إدخال المستخدم'};db.catalog.push(p)}else if(i.barcode&&!p.barcode){p.barcode=i.barcode;p.brand=p.brand||i.brand||'';p.size=p.size||i.size||''}
+  if(!p){p={id:'p-'+rid(),name:i.name.trim(),unit:i.unit||'حبة',category:i.category||'أخرى',brand:i.brand||'',size:i.size||'',barcode:i.barcode||'',source:i.catalogSource||'إدخال المستخدم',sourceUrl:i.sourceUrl||''};db.catalog.push(p)}else if(i.barcode&&!p.barcode){p.barcode=i.barcode;p.brand=p.brand||i.brand||'';p.size=p.size||i.size||''}
   i.productId=p.id;i.name=p.name;i.category=p.category||'أخرى';i.manualCanonical=true;
  });
  out.subtotal=round3(val(out.total)-val(out.vat));out.source=out.source||'إدخال يدوي';out.review=Math.abs(gap)>=.01;
@@ -255,14 +288,11 @@ drawer.addEventListener('input',function(e){if(!entry)return;var n=e.target;if(n
 drawer.addEventListener('change',function(e){if(!entry)return;var n=e.target;if(n.dataset.purchase||n.dataset.line)manualChangeField(n)});
 drawer.addEventListener('click',function(e){
  if(e.target===drawer){closeManual();return}
- var b=e.target.closest('[data-action],[data-pickproduct],[data-external-product]');if(!b||!entry)return;
+ var b=e.target.closest('[data-action],[data-pickproduct],[data-external-product],[data-off-product]');if(!b||!entry)return;
+ if(b.hasAttribute('data-off-product')){var chosen=offResults.get(b.dataset.offProduct);if(chosen)selectExternal(chosen);return}
  if(b.hasAttribute('data-external-product')){
   var product=externalSearchResults.get(b.dataset.externalProduct);if(!product)return;
-  activeLine.productId='';activeLine.name=product.name;activeLine.brand=product.brand;activeLine.size=product.size;
-  activeLine.barcode=product.barcode;activeLine.catalogSource=product.source;activeLine.unit='عبوة';
-  var nameInput=drawer.querySelector('#activeProductName'),barcodeInput=drawer.querySelector('#activeBarcode'),unitInput=drawer.querySelector('select[data-line="unit"]');
-  if(nameInput)nameInput.value=product.name;if(barcodeInput)barcodeInput.value=product.barcode;if(unitInput)unitInput.value='عبوة';
-  renderSuggestionList();persistManualDraft();return;
+  selectExternal(product);return;
  }
  if(b.hasAttribute('data-pickproduct')){
   var p=catalogById(b.dataset.pickproduct);if(!p)return;activeLine.productId=p.id;activeLine.name=p.name;activeLine.unit=p.unit||'حبة';activeLine.category=p.category||'أخرى';
@@ -272,6 +302,7 @@ drawer.addEventListener('click',function(e){
  }
  var act=b.dataset.action;
  if(act==='manualClose'){persistManualDraft();closeManual();notify('المسودة محفوظة ويمكن إكمالها من شراء جديد')}
+ else if(act==='offSearch')findOffProducts();
  else if(act==='commitLine')commitLine();
  else if(act==='cancelLine'){editLine=-1;activeLine=emptyLine();persistManualDraft();renderManual()}
  else if(act==='editLine'){editLine=Number(b.dataset.index);activeLine=copy(entry.items[editLine]);persistManualDraft();renderManual();var n=drawer.querySelector('#activeProductName');if(n)n.scrollIntoView({block:'center'})}
