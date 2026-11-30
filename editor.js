@@ -1,6 +1,6 @@
 /* راصد المشتريات — الإدخال اليدوي ودليل الأصناف. لا يحتاج تصوير الفاتورة. */
 'use strict';
-var MANUAL_DRAFT_KEY='rasid-manual-inprogress-v1',entry=null,activeLine=null,editLine=-1,entryPinned=false,externalSearchSeq=0,externalSearchTimer=null,externalSearchResults=new Map(),offResults=new Map(),offSearchToken=0;
+var MANUAL_DRAFT_KEY='rasid-manual-inprogress-v1',entry=null,activeLine=null,editLine=-1,entryPinned=false,externalSearchSeq=0,externalSearchTimer=null,externalSearchResults=new Map(),offResults=new Map(),offSearchToken=0,onlineResults=new Map(),onlineSearchSeq=0,onlineTimer=null;
 var UNITS=['حبة','عبوة','كجم','جرام','لتر','مل','متر','دزينة'];
 function downloadFile(filename,content,type){
  var blob=new Blob([content],{type:type||'application/json;charset=utf-8'}),url=URL.createObjectURL(blob),link=document.createElement('a');
@@ -51,7 +51,7 @@ function openManualEdit(r){
 }
 function openEditor(r){openManualEdit(r)}
 function openImport(){openManualNew()}
-function closeManual(){offSearchToken++;drawer.hidden=true;drawer.innerHTML='';document.body.style.overflow='';entry=null;activeLine=null;editLine=-1}
+function closeManual(){offSearchToken++;onlineSearchSeq++;clearTimeout(onlineTimer);drawer.hidden=true;drawer.innerHTML='';document.body.style.overflow='';entry=null;activeLine=null;editLine=-1}
 function openManualDrawer(){drawer.hidden=false;document.body.style.overflow='hidden';renderManual();drawer.scrollTop=0}
 function manualHead(){var knownStores=shops();return '<div class="twocol">'+
  field('اسم المتجر','store',entry.store,'text','data-purchase="store" list="knownStores" placeholder="اختر متجرًا سابقًا أو اكتب متجرًا جديدًا"')+
@@ -74,10 +74,16 @@ function suggestions(text){
 function itemInput(){
  return '<div class="manual-item-form">'+
  '<div class="manual-name-first">'+
- '<div class="field"><label for="activeProductName">اسم الصنف — اكتب الاسم وليس الباركود</label>'+
- '<input id="activeProductName" type="search" name="productName" autocomplete="off" spellcheck="false" enterkeyhint="next" '+
- 'value="'+h(activeLine.name)+'" placeholder="ابحث باسم المادة: تونة، حليب، أرز..." data-line="name"></div>'+
- '<div class="manual-local-panel"><div class="between"><strong>اختر الصنف من النتائج</strong><span class="pill">من الفواتير المحفوظة</span></div>'+
+ '<div class="field"><label for="activeProductName">ابحث عن المنتج على الإنترنت بالاسم</label>'+
+ '<input id="activeProductName" type="search" name="productName" autocomplete="off" spellcheck="false" enterkeyhint="search" '+
+ 'value="'+h(activeLine.name)+'" placeholder="مثلاً: تونة، حليب المراعي، أرز..." data-line="name"></div>'+
+ '<div class="manual-online-panel"><div class="between"><strong>كتالوج المنتجات على الإنترنت</strong><span class="pill">بيانات منشورة على GitHub Pages</span></div>'+
+ '<p class="hint">تظهر نتائج الكتالوج المنشور على الموقع أثناء الكتابة، بدون الاتصال المباشر بخدمة خارجية. لا يشمل أسعار المتاجر الحية.</p>'+
+ '<div class="mini-toolbar">'+btn('بحث في منتجات الإنترنت','onlineSearch','primary small')+'</div>'+
+ '<div id="onlineCatalogMessage" class="hint">ابدأ بكتابة اسم منتج ليظهر من كتالوج الإنترنت عند توفره.</div>'+
+ '<div id="onlineCatalogResults" class="manual-online-results"></div>'+
+ '<div class="hint">مصدر البيانات: <a href="https://world.openfoodfacts.org/" target="_blank" rel="noopener noreferrer">Open Food Facts</a> — ODbL. الأسعار التي تقارنها في راصد مأخوذة من فواتيرك، وليست عروضًا مباشرة.</div></div>'+
+ '<div class="manual-local-panel"><div class="between"><strong>أصنافي المحفوظة (خيار إضافي)</strong><span class="pill">دون إنترنت</span></div>'+
  '<div id="manualSuggestions" class="manual-suggestions">'+suggestions(activeLine.name)+'</div>'+
  '<p class="hint">لا يلزم الباركود أو الاتصال بالإنترنت. إذا لم تجد الصنف، أكمل الاسم الذي كتبته ثم أضفه.</p></div>'+
  '<div id="externalSuggestions" class="manual-suggestions manual-external-results" hidden></div>'+
@@ -131,10 +137,51 @@ function externalSearch(q){
   }catch(error){var el=drawer.querySelector('#externalSuggestions');if(el)el.hidden=true}
  },200);
 }
+function queueOnlineSearch(){
+ var q=String(activeLine&&activeLine.name||'').trim();
+ clearTimeout(onlineTimer);
+ ++onlineSearchSeq;
+ var panel=drawer.querySelector('#onlineCatalogResults'),message=drawer.querySelector('#onlineCatalogMessage');
+ if(panel)panel.innerHTML='';
+ if(q.length<2){if(message)message.textContent='اكتب حرفين أو أكثر من اسم المنتج.';return}
+ onlineTimer=setTimeout(function(){findOnlineProducts(q)},350);
+}
+async function findOnlineProducts(nameOverride){
+ var source=window.RasidOnlineCatalog;
+ var field=drawer.querySelector('#activeProductName');
+ var q=String(nameOverride!=null?nameOverride:field?field.value:activeLine.name||'').trim();
+ var panel=drawer.querySelector('#onlineCatalogResults'),message=drawer.querySelector('#onlineCatalogMessage');
+ if(!panel||!message)return;
+ if(q.length<2){message.textContent='اكتب حرفين على الأقل للبحث بالاسم.';return}
+ if(!source){message.textContent='لم تُحمّل وحدة كتالوج الإنترنت في هذا الإصدار.';return}
+ var seq=++onlineSearchSeq;message.textContent='البحث في الكتالوج المنشور على الإنترنت: '+q+' ...';
+ panel.innerHTML='';
+ try{
+  var result=await source.search(q,30);
+  if(seq!==onlineSearchSeq||!entry)return;
+  var products=result.products||[];
+  onlineResults=new Map(products.map(function(p){return [p.id,p]}));
+  if(!result.count){
+   message.textContent='كتالوج الإنترنت لم تكتمل تعبئته بعد. يمكن إدخال الصنف يدويًا، وستظهر المنتجات هنا بعد نجاح نشر الكتالوج.';
+   return;
+  }
+  message.textContent=products.length?
+   'عُثر على '+products.length+' نتيجة من أصل '+result.count+' منتج في كتالوج الإنترنت المنشور.':
+   'لم توجد نتيجة لهذا الاسم ضمن '+result.count+' منتج منشور. يمكنك إدخاله يدويًا.';
+  panel.innerHTML=products.map(function(p){
+   return '<button type="button" class="manual-online-result" data-online-product="'+h(p.id)+'">'+
+    '<span><strong>'+h(p.name)+'</strong><small>'+h([p.brand,p.size,p.barcode].filter(Boolean).join(' • '))+'</small></span>'+
+    '<span class="pill">اختيار</span></button>';
+  }).join('');
+ }catch(e){
+  if(seq!==onlineSearchSeq)return;
+  message.textContent='تعذر تحميل بيانات كتالوج الموقع الآن. يمكنك متابعة الإدخال اليدوي دون فقد بياناتك.';
+ }
+}
 function renderSuggestionList(){
  var node=drawer.querySelector('#manualSuggestions');if(node)node.innerHTML=suggestions(activeLine.name);
- // Only searches the optional imported IndexedDB catalog on this device; never calls an online API.
  externalSearch(activeLine.name);
+ queueOnlineSearch();
 }
 function searchSavedOnly(){
  var nameField=drawer.querySelector('#activeProductName');
@@ -344,7 +391,8 @@ drawer.addEventListener('input',function(e){if(!entry)return;var n=e.target;if(n
 drawer.addEventListener('change',function(e){if(!entry)return;var n=e.target;if(n.dataset.purchase||n.dataset.line)manualChangeField(n)});
 drawer.addEventListener('click',function(e){
  if(e.target===drawer){closeManual();return}
- var b=e.target.closest('[data-action],[data-pickproduct],[data-external-product],[data-off-product]');if(!b||!entry)return;
+ var b=e.target.closest('[data-action],[data-pickproduct],[data-external-product],[data-off-product],[data-online-product]');if(!b||!entry)return;
+ if(b.hasAttribute('data-online-product')){var product=onlineResults.get(b.dataset.onlineProduct);if(product)selectExternal(product);return}
  if(b.hasAttribute('data-off-product')){var chosen=offResults.get(b.dataset.offProduct);if(chosen)selectExternal(chosen);return}
  if(b.hasAttribute('data-external-product')){
   var product=externalSearchResults.get(b.dataset.externalProduct);if(!product)return;
@@ -358,6 +406,7 @@ drawer.addEventListener('click',function(e){
  }
  var act=b.dataset.action;
  if(act==='manualClose'){persistManualDraft();closeManual();notify('المسودة محفوظة ويمكن إكمالها من شراء جديد')}
+ else if(act==='onlineSearch')findOnlineProducts();
  else if(act==='localSearch')searchSavedOnly();
  else if(act==='offSearchName'||act==='offSearch')findOffProducts('name');
  else if(act==='offSearchBarcode')findOffProducts('barcode');
