@@ -183,6 +183,11 @@ def main():
     existing = read_json(ITEMS, [])
     manifest = read_json(MANIFEST, {})
     all_items = {r["id"]: r for r in existing if isinstance(r, dict) and r.get("id")}
+    # Earlier releases mislabeled every imported product as Saudi-listed.
+    # Availability cannot be inferred from the source of a free-text result.
+    for stored in all_items.values():
+        if stored.get("countries") == "saudi-arabia":
+            stored["countries"] = "unverified"
     next_page = max(1, int(manifest.get("nextPage") or 1))
     fresh = 0
     failures = []
