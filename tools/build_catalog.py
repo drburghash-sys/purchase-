@@ -54,7 +54,7 @@ def adapt(raw: dict) -> dict | None:
         "brand": str(raw.get("brands") or "")[:100],
         "size": str(raw.get("quantity") or "")[:70],
         "category": str(raw.get("categories") or "")[:100],
-        "countries": "saudi-arabia",
+        "countries": "saudi" if "saudi-arabia" in str(raw.get("countries_tags") or raw.get("countries_tags_en") or "").lower() else "unverified",
         "source": "Open Food Facts (ODbL)",
         "sourceUrl": "https://world.openfoodfacts.org/product/" + code,
     }
@@ -95,40 +95,89 @@ def tokens(row: dict) -> set[str]:
     return {part for part in clean(text).split() if len(part) >= 2}
 
 
-def fetch_hf_subset():
-    '''Read a limited set from OFF's officially published open HF dataset (ODbL).'''
-    base = 'https://datasets-server.huggingface.co'
-    dataset = 'openfoodfacts/product-database'
+# Search topics rotate between refreshes to build a useful, broad catalog without
+# requesting millions of records or violating OFF search rate limits.
+TOPIC_QUERIES = [
+    "تونة", "tuna", "قودي", "goody", "المراعي", "almarai",
+    "أرز", "rice", "حليب", "milk", "نادك", "nadec",
+    "لوزين", "lusine", "اندومي", "indomie", "أجبان", "cheese",
+    "سنتوب", "sun top", "ساديا", "sadia", "عصير", "juice",
+    "قهوة", "coffee", "شاي", "tea", "مكرونة", "pasta",
+    "زبادي", "yogurt", "بسكويت", "biscuits", "ماء", "water",
+    "puck", "كيري", "kiri", "صلصة", "tomato",
+    "فول", "beans", "سكر", "sugar", "طحين", "flour",
+    "شوكولاتة", "chocolate", "حفاظات", "diapers",
+]
+HF_QUERIES_PER_RUN = 6
+HF_ROWS_PER_QUERY = 100
+
+def _prefer_localized(value):
+    if isinstance(value, list):
+        for language in ("ar", "en"):
+            for entry in value:
+                if isinstance(entry, dict) and entry.get("lang") == language and entry.get("text"):
+                    return str(entry["text"])
+        for entry in value:
+            if isinstance(entry, dict) and entry.get("text"):
+                return str(entry["text"])
+            if isinstance(entry, str) and entry.strip():
+                return entry
+        return ""
+    if isinstance(value, dict):
+        return str(value.get("ar") or value.get("en") or "")
+    return str(value or "")
+
+
+def fetch_hf_subset(topic_index):
+    """Search OFF's official mirrored dataset, preserving its ODbL source.
+    Searches cover common Arabic/English terms; results are not claimed to be
+    stocked in Saudi stores until their country tag actually says Saudi Arabia.
+    """
+    base = "https://datasets-server.huggingface.co"
+    dataset = "openfoodfacts/product-database"
     def get(endpoint, query):
-        url = base + '/' + endpoint + '?' + urllib.parse.urlencode(query)
-        with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': UA}), timeout=45) as r:
-            return json.load(r)
-    details = get('splits', {'dataset': dataset})
-    splits = details.get('splits', [])
-    print('HF dataset split overview: ' + str(splits[:5])[:500] + ' pending=' + str(details.get('pending'))[:100] + ' failed=' + str(details.get('failed'))[:100], flush=True)
-    choice = next((r for r in splits if r.get('split') == 'food' and r.get('config') == 'default'), None)
+        url = base + "/" + endpoint + "?" + urllib.parse.urlencode(query)
+        req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=45) as response:
+            return json.load(response)
+
+    details = get("splits", {"dataset": dataset})
+    splits = details.get("splits", [])
+    choice = next((r for r in splits if r.get("split") == "food" and r.get("config") == "default"), None)
     if not choice:
-        choice = next((r for r in splits if r.get('split') in ('food','train')), None)
+        choice = next((r for r in splits if r.get("split") == "food"), None)
     if not choice:
-        raise RuntimeError('Dataset has no available train split')
-    print('OFF HF mirror split: ' + str(choice), flush=True)
+        raise RuntimeError("The official OFF food split is not available")
+
     found = []
-    for term in ('saudi-arabia','تونة','المراعي'):
+    for offset in range(HF_QUERIES_PER_RUN):
+        term = TOPIC_QUERIES[(topic_index + offset) % len(TOPIC_QUERIES)]
         try:
-            payload = get('search', {'dataset': dataset, 'config': choice['config'], 'split': choice['split'], 'query': term, 'offset': 0, 'length': 70})
-        except (urllib.error.URLError, ValueError) as exc:
-            print('HF query failed: ' + str(exc), flush=True)
+            response = get("search", {
+                "dataset": dataset, "config": choice["config"],
+                "split": choice["split"], "query": term,
+                "offset": 0, "length": HF_ROWS_PER_QUERY,
+            })
+        except (urllib.error.URLError, TimeoutError, ValueError) as exc:
+            print(f"Mirror search for {term!r} failed: {exc}", flush=True)
             continue
-        for item in payload.get('rows', []):
-            x = item.get('row') or {}
-            rawname = x.get('product_name_ar') or x.get('product_name') or x.get('product_names') or x.get('product_name_en')
-            if isinstance(rawname, list):
-                names = [z.get('text','') for z in rawname if isinstance(z,dict) and z.get('text')]
-                rawname = names[0] if names else ''
-            if isinstance(rawname, dict):
-                rawname = rawname.get('ar') or rawname.get('en') or ''
-            found.append({'code': x.get('code'), 'product_name': str(rawname or ''), 'brands': str(x.get('brands') or ''), 'quantity': str(x.get('quantity') or ''), 'categories': ''})
+        rows = response.get("rows", [])
+        print(f"Mirror search {term!r}: {len(rows)} rows", flush=True)
+        for element in rows:
+            raw = element.get("row") or {}
+            found.append({
+                "code": raw.get("code"),
+                "product_name": _prefer_localized(raw.get("product_name")),
+                "product_name_ar": _prefer_localized(raw.get("product_name_ar")),
+                "product_name_en": _prefer_localized(raw.get("product_name_en")),
+                "brands": _prefer_localized(raw.get("brands")),
+                "quantity": _prefer_localized(raw.get("quantity")),
+                "categories": _prefer_localized(raw.get("categories")),
+                "countries_tags": raw.get("countries_tags") or [],
+            })
     return found
+
+
 
 def main():
     existing = read_json(ITEMS, [])
@@ -171,19 +220,23 @@ def main():
             break
         if attempt < MAX_REQUESTS - 1:
             time.sleep(9)  # well under 10 searches/minute
+    # Try the permitted public mirror on every refresh, even if the primary
+    # API returned only a partial result. Otherwise catalog growth stalls.
+    current_topic = max(0, int(manifest.get("nextTopicIndex") or 0))
+    next_topic = current_topic
+    try:
+        for entry in fetch_hf_subset(current_topic):
+            product = adapt(entry)
+            if product:
+                if product["id"] not in all_items:
+                    fresh += 1
+                all_items[product["id"]] = product
+        next_topic = (current_topic + HF_QUERIES_PER_RUN) % len(TOPIC_QUERIES)
+    except Exception as exc:
+        print("Official mirror not available: " + str(exc)[:200], flush=True)
+
     if not all_items:
-        print('Primary OFF API unavailable; attempting Open Food Facts official Hugging Face mirror.', flush=True)
-        try:
-            for entry in fetch_hf_subset():
-                product = adapt(entry)
-                if product:
-                    if product['id'] not in all_items:
-                        fresh += 1
-                    all_items[product['id']] = product
-        except Exception as exc:
-            print('Hugging Face fallback unavailable: ' + str(exc)[:200], flush=True)
-        if not all_items:
-            raise SystemExit('No verified catalog products returned from public sources; not publishing placeholders.')
+        raise SystemExit("No verified products from official public sources; catalog remains unpublished.")
 
     products = sorted(all_items.values(), key=lambda x: x["id"])
     if len(products) > MAX_PRODUCTS:
@@ -207,7 +260,7 @@ def main():
         "attributionUrl": "https://world.openfoodfacts.org/",
         "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
         "region": "Saudi Arabia", "count": len(products),
-        "nextPage": next_page, "updatedAt": updated,
+        "nextPage": next_page, "nextTopicIndex": next_topic, "updatedAt": updated,
         "shards": sorted(grouped), "shardCounts": {k: len(v) for k, v in grouped.items()},
     })
     print(f"Published {len(products)} products, +{fresh} new, {len(grouped)} search shards.", flush=True)
