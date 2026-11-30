@@ -1,0 +1,36 @@
+name: Refresh Saudi product catalog
+
+on:
+  push:
+    paths:
+      - 'tools/build_catalog.py'
+      - '.github/workflows/refresh-product-catalog.yml'
+  workflow_dispatch:
+  schedule:
+    - cron: '17 03 * * 1'
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build public catalog from licensed source
+        run: python tools/build_catalog.py
+      - name: Commit updated catalog
+        run: |
+          git add catalog/
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Refresh permitted Saudi product subset from Open Food Facts"
+            git push
+          fi
