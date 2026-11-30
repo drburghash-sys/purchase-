@@ -75,3 +75,16 @@
 .manual-off-panel .hint{font-size:12px;color:#62777d}
 .manual-off-panel a{color:#087e79}
 @media(max-width:450px){.manual-off-result{align-items:flex-start}.manual-off-result img{width:42px;height:42px}}
+
+/* v11: offline product selection is primary and independent of remote APIs */
+.manual-local-panel{background:#f2faf7;border:1px solid #c6e4d9;border-radius:14px;padding:12px;display:grid;gap:8px}
+.manual-local-panel>.hint{margin:0;font-size:12px}
+.manual-local-panel .manual-suggestions{max-height:235px;background:white}
+.manual-local-panel .mini-toolbar{display:flex;gap:8px}
+.manual-local-panel .mini-toolbar button{flex:1}
+#localSearchNotice{min-height:16px;color:#326d5f;font-weight:600}
+.manual-off-panel{margin-top:8px;background:#f8fafb}
+.manual-off-panel summary{font-weight:700;color:#586c74;cursor:pointer;min-height:34px}
+.manual-off-panel[open] summary{padding-bottom:10px}
+.manual-off-panel .mini-toolbar{margin-block:10px}
+@media(max-width:600px){.manual-local-panel{padding:10px}.manual-local-panel .manual-suggestions{max-height:265px}}
