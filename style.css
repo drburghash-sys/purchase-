@@ -103,3 +103,16 @@
 .manual-advanced[open]>summary{margin-bottom:12px}
 .manual-advanced input{font-size:15px}
 @media(max-width:600px){#activeProductName{font-size:16px;min-height:54px}.manual-name-first .manual-suggestions{max-height:200px}}
+
+/* v13: discover products from web-published catalog before suggesting personal history */
+.manual-online-panel{display:grid;gap:10px;padding:14px;background:#f2f9ff;border:1px solid #bcd4e6;border-radius:14px}
+.manual-online-panel .mini-toolbar button{width:100%;background:#0f7180;color:white}
+.manual-online-panel .hint{color:#47656d;line-height:1.7;margin:0}
+.manual-online-panel a{color:#0f7180}
+.manual-online-results{display:grid;gap:8px;max-height:340px;overflow:auto}
+.manual-online-result{width:100%;text-align:right;display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid #cddfe4;border-radius:10px;background:#fff;padding:12px}
+.manual-online-result strong{font-size:14px}
+.manual-online-result small{font-size:12px;color:#667d84;display:block;line-height:1.6}
+.manual-online-result:hover,.manual-online-result:focus{background:#e6f4f6;border-color:#0d7282}
+.manual-name-first .manual-local-panel{background:#fafafa;border:1px solid #e0e6e6}
+@media(max-width:600px){.manual-online-panel{padding:12px}.manual-online-result{padding:11px}}
