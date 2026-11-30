@@ -7,7 +7,7 @@ on:
       - '.github/workflows/refresh-product-catalog.yml'
   workflow_dispatch:
   schedule:
-    - cron: '17 03 * * 1'
+    - cron: '17 03 * * *'
 
 permissions:
   contents: write
