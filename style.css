@@ -116,3 +116,106 @@
 .manual-online-result:hover,.manual-online-result:focus{background:#e6f4f6;border-color:#0d7282}
 .manual-name-first .manual-local-panel{background:#fafafa;border:1px solid #e0e6e6}
 @media(max-width:600px){.manual-online-panel{padding:12px}.manual-online-result{padding:11px}}
+
+/* v16: robust mobile product-result cards.
+   A fixed-height CSS grid compressed dozens of results and caused overlapping text.
+   Use naturally sized block cards inside an independently scrollable list. */
+.manual-sheet .manual-online-panel,
+.manual-sheet .manual-name-first,
+.manual-sheet .manual-item-form{min-width:0;max-width:100%}
+.manual-sheet .manual-online-results{
+ display:block;
+ width:100%;
+ max-height:min(52dvh,460px);
+ overflow-y:auto;
+ overflow-x:hidden;
+ overscroll-behavior:contain;
+ padding:4px 5px 8px;
+ margin:0;
+ scrollbar-gutter:stable;
+ -webkit-overflow-scrolling:touch;
+}
+.manual-sheet .manual-online-results .manual-online-result{
+ display:grid;
+ grid-template-columns:minmax(0,1fr) auto;
+ align-items:center;
+ column-gap:12px;
+ width:100%;
+ min-width:0;
+ height:auto;
+ min-height:88px;
+ padding:13px 14px;
+ margin:0 0 10px;
+ border:1px solid #d7e3e7;
+ border-radius:13px;
+ background:#fff;
+ white-space:normal;
+ line-height:1.5;
+ text-align:right;
+ overflow:visible;
+}
+.manual-sheet .manual-online-results .manual-online-result:last-child{margin-bottom:0}
+.manual-sheet .online-result-content{
+ display:flex;
+ flex-direction:column;
+ gap:5px;
+ min-width:0;
+ max-width:100%;
+ overflow-wrap:anywhere;
+ text-align:right;
+}
+.manual-sheet .online-result-name{
+ display:block;
+ font-size:15px;
+ font-weight:800;
+ line-height:1.65;
+ color:#16353d;
+ white-space:normal;
+ overflow-wrap:anywhere;
+ word-break:normal;
+}
+.manual-sheet .online-result-details{
+ display:block;
+ font-size:13px;
+ line-height:1.5;
+ font-weight:500;
+ color:#536b73;
+ overflow-wrap:anywhere;
+}
+.manual-sheet .online-result-barcode{
+ display:flex;
+ flex-wrap:wrap;
+ align-items:center;
+ gap:5px;
+ font-size:12px;
+ font-weight:400;
+ color:#73878b;
+ direction:rtl;
+}
+.manual-sheet .online-result-barcode b{font-size:12px;font-weight:600;direction:ltr;unicode-bidi:isolate}
+.manual-sheet .online-result-pick{
+ justify-self:end;
+ flex:none;
+ display:inline-flex;
+ align-items:center;
+ justify-content:center;
+ min-height:38px;
+ min-width:63px;
+ padding:7px 10px;
+ border-radius:10px;
+ font-size:13px;
+ font-weight:700;
+ white-space:nowrap;
+ background:#e4f5f0;
+ color:#067b70;
+}
+@media(max-width:480px){
+ .manual-sheet .manual-online-results{max-height:min(46dvh,390px);padding-inline:2px}
+ .manual-sheet .manual-online-results .manual-online-result{
+  padding:12px 10px;
+  min-height:85px;
+  column-gap:8px;
+ }
+ .manual-sheet .online-result-name{font-size:14px}
+ .manual-sheet .online-result-pick{min-width:58px;font-size:12px;padding:7px}
+}
