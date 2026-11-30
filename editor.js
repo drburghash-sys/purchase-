@@ -71,8 +71,62 @@ function suggestions(text){
  if(cards)return cards;
  return '<div class="manual-empty-hint">هذا الصنف غير موجود في قائمة مشترياتك بعد. تابع إدخاله بالاسم الذي كتبته، وأضف الكمية والسعر؛ سيُحفظ تلقائيًا للمرات القادمة.</div>';
 }
+function purchasePriceHistory(item){
+ var code=String(item.barcode||'').replace(/\D/g,''),id=item.productId;
+ if(code.length<8&&!id)return '';
+ var group=function(unit){return ['حبة','عبوة'].includes(unit||'حبة')?'قطعة':unit};
+ var past=[];
+ receipts().forEach(function(r){(r.items||[]).forEach(function(i){
+  if(group(i.unit)!==group(item.unit))return;
+  var barcode=String(i.barcode||'').replace(/\D/g,'');
+  var matched=code.length>=8&&barcode===code||id&&i.productId===id;
+  if(!matched||val(i.quantity)<=0)return;
+  past.push({price:round3(val(i.total)/val(i.quantity)),store:r.store,date:r.date,time:r.time||''});
+ })});
+ if(!past.length)return '';
+ past.sort(function(a,b){return (b.date+' '+b.time).localeCompare(a.date+' '+a.time)});
+ var last=past[0],cheapest=Math.min.apply(null,past.map(function(x){return x.price}));
+ return '<div class="manual-price-history"><div><strong>آخر سعر دفعته: '+fmt(last.price,3)+' ر.س</strong><small>'+h(last.store)+' • '+h(last.date)+'</small></div>'+
+ '<div><strong>الأقل سابقًا: '+fmt(cheapest,3)+' ر.س</strong><small>من مشترياتك المسجلة فقط</small></div></div>';
+}
+function selectedProductCard(){
+ return '<div class="manual-selected-product" role="status">'+
+ '<div class="between"><strong>المنتج المحدد</strong>'+btn('تغيير المنتج','changeProduct','secondary small')+'</div>'+
+ '<div class="manual-selected-name">'+h(activeLine.name)+'</div>'+
+ '<div class="manual-selected-meta">'+h([activeLine.brand,activeLine.size].filter(Boolean).join(' • '))+'</div>'+
+ (activeLine.barcode?'<div class="manual-selected-barcode">باركود: <b dir="ltr">'+h(activeLine.barcode)+'</b></div>':'')+
+ '<p class="hint">اختير من الكتالوج. أدخل الكمية والسعر الذي دفعته، وليس سعرًا مفترضًا من الإنترنت.</p>'+
+ purchasePriceHistory(activeLine)+'</div>';
+}
+function productChosen(){
+ ++onlineSearchSeq;clearTimeout(onlineTimer);
+ ++externalSearchSeq;clearTimeout(externalSearchTimer);
+ persistManualDraft();renderManual();
+ var price=drawer.querySelector('input[data-line="unitPrice"]');
+ if(price)price.scrollIntoView({block:'center'});
+}
+function chooseStoredProduct(p){
+ activeLine.productId=p.id;activeLine.name=p.name;activeLine.unit=p.unit||'حبة';
+ activeLine.category=p.category||'أخرى';activeLine.brand=p.brand||'';
+ activeLine.size=p.size||'';activeLine.barcode=p.barcode||'';
+ activeLine.selectedFromCatalog='saved';
+ productChosen();
+}
+function changeSelectedProduct(){
+ // Reset the details of the former product rather than silently attaching
+ // a different name or barcode to the previous product identity.
+ activeLine.name='';activeLine.productId='';activeLine.barcode='';
+ activeLine.brand='';activeLine.size='';activeLine.category='أخرى';
+ activeLine.catalogSource='';activeLine.sourceUrl='';
+ activeLine.selectedFromCatalog='';
+ activeLine.unit='حبة';activeLine.quantity=1;activeLine.unitPrice=0;activeLine.total=0;
+ persistManualDraft();renderManual();
+ var name=drawer.querySelector('#activeProductName');
+ if(name){name.focus();name.scrollIntoView({block:'center'})}
+}
 function itemInput(){
  return '<div class="manual-item-form">'+
+ (activeLine.selectedFromCatalog?selectedProductCard():
  '<div class="manual-name-first">'+
  '<div class="field"><label for="activeProductName">ابحث عن المنتج على الإنترنت بالاسم</label>'+
  '<input id="activeProductName" type="search" name="productName" autocomplete="off" spellcheck="false" enterkeyhint="search" '+
@@ -87,7 +141,7 @@ function itemInput(){
  '<div id="manualSuggestions" class="manual-suggestions">'+suggestions(activeLine.name)+'</div>'+
  '<p class="hint">لا يلزم الباركود أو الاتصال بالإنترنت. إذا لم تجد الصنف، أكمل الاسم الذي كتبته ثم أضفه.</p></div>'+
  '<div id="externalSuggestions" class="manual-suggestions manual-external-results" hidden></div>'+
- '</div>'+
+ '</div>')+
  '<details class="manual-advanced"><summary>خيارات إضافية: إدخال باركود (غير مطلوب)</summary>'+
  '<div class="field"><label for="activeBarcode">الباركود لمن يرغب في حفظه</label>'+
  '<input id="activeBarcode" type="text" inputmode="numeric" autocomplete="off" data-line="barcode" value="'+h(activeLine.barcode||'')+'" placeholder="اتركه فارغًا إن لم يتوفر"></div></details>'+
@@ -261,10 +315,10 @@ async function findOffProducts(mode){
 }
 function selectExternal(p){
  activeLine.productId='';activeLine.name=p.name;activeLine.brand=p.brand||'';activeLine.size=p.size||'';
- activeLine.barcode=p.barcode||'';activeLine.catalogSource=p.source||'كتالوج خارجي';activeLine.sourceUrl=p.sourceUrl||'';activeLine.unit='عبوة';
- var x=drawer.querySelector('#activeProductName'),b=drawer.querySelector('#activeBarcode'),u=drawer.querySelector('select[data-line="unit"]');
- if(x)x.value=p.name;if(b)b.value=p.barcode||'';if(u)u.value='عبوة';
- renderSuggestionList();persistManualDraft();
+ activeLine.barcode=p.barcode||'';activeLine.category=p.category||'أخرى';
+ activeLine.catalogSource=p.source||'كتالوج خارجي';activeLine.sourceUrl=p.sourceUrl||'';
+ activeLine.unit='عبوة';activeLine.selectedFromCatalog='online';
+ productChosen();
 }
 function productMatch(item){
  if(item.productId&&catalogById(item.productId))return catalogById(item.productId);
@@ -402,13 +456,11 @@ drawer.addEventListener('click',function(e){
   selectExternal(product);return;
  }
  if(b.hasAttribute('data-pickproduct')){
-  var p=catalogById(b.dataset.pickproduct);if(!p)return;activeLine.productId=p.id;activeLine.name=p.name;activeLine.unit=p.unit||'حبة';activeLine.category=p.category||'أخرى';
-  var n=drawer.querySelector('#activeProductName');if(n)n.value=p.name;
-  var u=drawer.querySelector('select[data-line="unit"]');if(u)u.value=activeLine.unit;
-  activeLine.barcode=p.barcode||'';activeLine.brand=p.brand||'';activeLine.size=p.size||'';var bInput=drawer.querySelector('#activeBarcode');if(bInput)bInput.value=activeLine.barcode;renderSuggestionList();persistManualDraft();return
+  var p=catalogById(b.dataset.pickproduct);if(p)chooseStoredProduct(p);return
  }
  var act=b.dataset.action;
  if(act==='manualClose'){persistManualDraft();closeManual();notify('المسودة محفوظة ويمكن إكمالها من شراء جديد')}
+ else if(act==='changeProduct')changeSelectedProduct();
  else if(act==='onlineSearch')findOnlineProducts();
  else if(act==='localSearch')searchSavedOnly();
  else if(act==='offSearchName'||act==='offSearch')findOffProducts('name');
