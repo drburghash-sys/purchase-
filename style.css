@@ -88,3 +88,18 @@
 .manual-off-panel[open] summary{padding-bottom:10px}
 .manual-off-panel .mini-toolbar{margin-block:10px}
 @media(max-width:600px){.manual-local-panel{padding:10px}.manual-local-panel .manual-suggestions{max-height:265px}}
+
+/* v12: one obvious search-by-name field. Barcode lives inside collapsed advanced options. */
+.manual-name-first{display:grid;gap:10px}
+.manual-name-first>.field label{font-weight:800;font-size:15px;color:#113e3f}
+#activeProductName{min-height:55px;font-size:17px;font-weight:700;border:2px solid #087e79;border-radius:14px;background:white;color:#132f32;padding:12px 14px;box-shadow:0 0 0 3px #dcefea}
+#activeProductName:focus{outline:0;box-shadow:0 0 0 4px #c4e8da}
+.manual-name-first .manual-local-panel{padding:9px 12px;background:#f8fcfa}
+.manual-name-first .manual-suggestions{background:white;max-height:230px;overflow-y:auto}
+.manual-name-first .manual-local-panel .hint{margin:4px 0 0}
+.manual-empty-hint{padding:12px;color:#566a70;background:#f8fbfb;line-height:1.7}
+.manual-advanced{border:1px solid #e0e8ea;border-radius:12px;background:#fafbfb;padding:10px 12px}
+.manual-advanced>summary{cursor:pointer;color:#677c7f;list-style:disclosure-closed;font-weight:600;min-height:27px}
+.manual-advanced[open]>summary{margin-bottom:12px}
+.manual-advanced input{font-size:15px}
+@media(max-width:600px){#activeProductName{font-size:16px;min-height:54px}.manual-name-first .manual-suggestions{max-height:200px}}
