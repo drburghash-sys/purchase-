@@ -166,12 +166,15 @@ async function findOnlineProducts(nameOverride){
    return;
   }
   message.textContent=products.length?
-   'عُثر على '+products.length+' نتيجة من أصل '+result.count+' منتج في كتالوج الإنترنت المنشور.':
-   'لم توجد نتيجة لهذا الاسم ضمن '+result.count+' منتج منشور. يمكنك إدخاله يدويًا.';
+   'عُثر على '+products.length+' نتيجة. اختر العبوة المناسبة، ومرّر داخل القائمة لعرض بقية النتائج.':
+   'لا توجد نتيجة لهذا الاسم ضمن '+result.count+' منتج. يمكنك إدخال الصنف يدويًا.';
   panel.innerHTML=products.map(function(p){
-   return '<button type="button" class="manual-online-result" data-online-product="'+h(p.id)+'">'+
-    '<span><strong>'+h(p.name)+'</strong><small>'+h([p.brand,p.size,p.barcode].filter(Boolean).join(' • '))+'</small><small>المصدر: '+h(p.source||'كتالوج عام')+'</small></span>'+
-    '<span class="pill">اختيار</span></button>';
+   return '<button type="button" class="manual-online-result" data-online-product="'+h(p.id)+'" aria-label="اختيار '+h(p.name)+'">'+
+    '<span class="online-result-content">'+
+      '<strong class="online-result-name">'+h(p.name)+'</strong>'+
+      '<span class="online-result-details">'+h([p.brand,p.size].filter(Boolean).join(' • '))+'</span>'+
+      (p.barcode?'<span class="online-result-barcode">الباركود: <b dir="ltr">'+h(p.barcode)+'</b></span>':'')+
+    '</span><span class="online-result-pick">اختيار</span></button>';
   }).join('');
  }catch(e){
   if(seq!==onlineSearchSeq)return;
