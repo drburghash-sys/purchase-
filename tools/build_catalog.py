@@ -145,6 +145,11 @@ def main():
         except (urllib.error.URLError, ValueError, RuntimeError, TimeoutError) as exc:
             failures.append(str(exc)[:180])
             print(f"OFF page={page} unavailable: {exc}", flush=True)
+            if all_items and page > 1:
+                # A transient 503 for one page should not halt all future catalog growth.
+                # Revisit missed pages when pagination wraps to page 1.
+                next_page = page + 1
+                break
             break
         if not rows:
             next_page = 1
