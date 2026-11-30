@@ -328,7 +328,7 @@ drawer.addEventListener('click',function(e){
   var p=catalogById(b.dataset.pickproduct);if(!p)return;activeLine.productId=p.id;activeLine.name=p.name;activeLine.unit=p.unit||'حبة';activeLine.category=p.category||'أخرى';
   var n=drawer.querySelector('#activeProductName');if(n)n.value=p.name;
   var u=drawer.querySelector('select[data-line="unit"]');if(u)u.value=activeLine.unit;
-  var bInput=drawer.querySelector('#activeBarcode');if(bInput&&p.barcode){activeLine.barcode=p.barcode;bInput.value=p.barcode}renderSuggestionList();persistManualDraft();return
+  activeLine.barcode=p.barcode||'';activeLine.brand=p.brand||'';activeLine.size=p.size||'';var bInput=drawer.querySelector('#activeBarcode');if(bInput)bInput.value=activeLine.barcode;renderSuggestionList();persistManualDraft();return
  }
  var act=b.dataset.action;
  if(act==='manualClose'){persistManualDraft();closeManual();notify('المسودة محفوظة ويمكن إكمالها من شراء جديد')}
