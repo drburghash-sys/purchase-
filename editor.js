@@ -134,37 +134,54 @@ function manualChangeField(node){
  persistManualDraft()
 }
 
+function manualLocalMatches(name,barcode){
+ var n=norm(name||''),bc=String(barcode||'').replace(/\D/g,'');
+ return canonicalList().filter(function(p){
+  var pBarcode=String(p.barcode||'').replace(/\D/g,'');
+  if(bc.length>=8)return pBarcode===bc;
+  return n.length>=2&&(norm(p.name+' '+(p.brand||'')+' '+(p.size||'')).includes(n)||n.split(' ').every(function(word){return word.length>=2&&norm(p.name+' '+(p.brand||'')).includes(word)}));
+ }).slice(0,15);
+}
+function localResultCards(items){
+ return items.map(function(p){
+  return '<button type="button" class="manual-off-result" data-pickproduct="'+h(p.id)+'"><span><strong>'+h(p.name)+'</strong><small>'+h([p.brand,p.size,p.barcode].filter(Boolean).join(' • '))+'</small></span><span class="pill">محفوظ</span></button>';
+ }).join('');
+}
 async function findOffProducts(mode){
- var source=window.RasidOpenFoodFacts,target=drawer.querySelector('#offResults');
- if(!target)return;
- if(!source){target.textContent='مصدر Open Food Facts غير متاح';return}
+ var target=drawer.querySelector('#offResults');if(!target)return;
+ var nameElement=drawer.querySelector('#activeProductName'),barcodeElement=drawer.querySelector('#activeBarcode');
+ var name=String(nameElement?nameElement.value:activeLine.name||'').trim(),barcode=String(barcodeElement?barcodeElement.value:activeLine.barcode||'').replace(/\D/g,'');
  var isBarcode=mode==='barcode';
- var rawName=drawer.querySelector('#activeProductName');
- var rawBar=drawer.querySelector('#activeBarcode');
- var name=String(rawName?rawName.value:activeLine.name||'').trim();
- var barcode=String(rawBar?rawBar.value:activeLine.barcode||'').replace(/\D/g,'');
- if(isBarcode&&!/^\d{8,14}$/.test(barcode)){
-  target.textContent='أدخل رقم باركود صحيحًا من 8 إلى 14 رقمًا في حقل الباركود الاختياري.';return;
- }
- if(!isBarcode&&name.length<3){
-  target.textContent='اكتب اسم المنتج بالعربية أو الإنجليزية (3 أحرف على الأقل)، مثل: تونة قودي، في حقل اسم الصنف أعلاه.';return;
- }
- // Never let an existing barcode override an explicit name search.
+ if(isBarcode&&!/^\d{8,14}$/.test(barcode)){target.textContent='أدخل باركودًا يتكون من 8 إلى 14 رقمًا في الحقل الاختياري.';return}
+ if(!isBarcode&&name.length<2){target.textContent='اكتب اسم الصنف في الحقل أعلاه، مثل تونة أو حليب.';return}
  var token=++offSearchToken;
- target.textContent=isBarcode?'جارٍ البحث برقم الباركود...':'جارٍ البحث بالاسم: '+name+' ...';
+ var saved=manualLocalMatches(isBarcode?'':name,isBarcode?barcode:'');
+ var localPanel=saved.length?
+  '<div class="manual-search-heading">الأصناف المحفوظة لديك ('+saved.length+')</div>'+localResultCards(saved):
+  '<div class="hint">لم يُسجل هذا الاسم لديك بعد؛ يمكنك إضافته يدويًا.</div>';
+ // Render local matches immediately. An external outage must never hide them.
+ target.innerHTML=localPanel+'<div class="manual-search-heading">مصدر المنتجات الخارجي (اختياري)</div><div class="hint" id="remoteSearchStatus">يجري التحقق من المصدر الخارجي...</div>';
+ var source=window.RasidOpenFoodFacts;
+ if(!source){
+  var status=drawer.querySelector('#remoteSearchStatus');if(status)status.textContent='البحث الخارجي غير متاح، لكن يمكنك اختيار المنتج المحلي أو تسجيل اسم جديد.';
+  return;
+ }
  try{
-  var list=isBarcode?await source.byBarcode(barcode):await source.byText(name);
+  var rows=isBarcode?await source.byBarcode(barcode):await source.byText(name);
   if(token!==offSearchToken||!entry)return;
-  offResults=new Map(list.map(function(p){return [p.id,p]}));
-  var panel=drawer.querySelector('#offResults');if(!panel)return;
-  panel.innerHTML=list.length?list.map(function(p){
+  offResults=new Map(rows.map(function(p){return [p.id,p]}));
+  var status=drawer.querySelector('#remoteSearchStatus');if(!status)return;
+  status.outerHTML=rows.length?rows.map(function(p){
    var image=/^https:\/\/images\.openfoodfacts\.org\//.test(p.imageUrl||'')?
     '<img src="'+h(p.imageUrl)+'" alt="صورة '+h(p.name)+'" loading="lazy" width="48" height="48" referrerpolicy="no-referrer">':'';
    return '<button type="button" class="manual-off-result" data-off-product="'+h(p.id)+'">'+image+
-    '<span><strong>'+h(p.name)+'</strong><small>'+h([p.brand,p.size,p.barcode].filter(Boolean).join(' • '))+'</small></span>'+
-    '<span class="pill">اختيار</span></button>';
-  }).join(''):'<span class="hint">لم نجد هذا المنتج في Open Food Facts. يمكنك إدخاله يدويًا أو الاختيار من أصنافك المحفوظة.</span>';
- }catch(err){if(token===offSearchToken){var panel=drawer.querySelector('#offResults');if(panel)panel.textContent=err.message}}
+    '<span><strong>'+h(p.name)+'</strong><small>'+h([p.brand,p.size,p.barcode].filter(Boolean).join(' • '))+'</small></span><span class="pill">اختيار</span></button>';
+  }).join(''):'<div class="hint">لم تظهر نتائج خارجية لهذا البحث؛ استخدم الأصناف المحلية أو أضف المنتج يدويًا.</div>';
+ }catch(err){
+  if(token!==offSearchToken)return;
+  var status=drawer.querySelector('#remoteSearchStatus');
+  if(status)status.textContent='الخدمة الخارجية غير متاحة حاليًا. الأصناف المحفوظة بالأعلى تعمل دون إنترنت؛ ويمكن إضافة منتج جديد مباشرة.';
+ }
 }
 function selectExternal(p){
  activeLine.productId='';activeLine.name=p.name;activeLine.brand=p.brand||'';activeLine.size=p.size||'';
