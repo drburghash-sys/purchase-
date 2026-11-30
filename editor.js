@@ -79,7 +79,9 @@ function purchasePriceHistory(item){
  receipts().forEach(function(r){(r.items||[]).forEach(function(i){
   if(group(i.unit)!==group(item.unit))return;
   var barcode=String(i.barcode||'').replace(/\D/g,'');
-  var matched=code.length>=8&&barcode===code||id&&i.productId===id;
+  // Barcode is the authoritative package identity. Do not borrow a price
+  // from another barcode even if both records share a historic productId.
+  var matched=code.length>=8?barcode===code:(!!id&&i.productId===id);
   if(!matched||val(i.quantity)<=0)return;
   past.push({price:round3(val(i.total)/val(i.quantity)),store:r.store,date:r.date,time:r.time||''});
  })});
@@ -142,9 +144,9 @@ function itemInput(){
  '<p class="hint">لا يلزم الباركود أو الاتصال بالإنترنت. إذا لم تجد الصنف، أكمل الاسم الذي كتبته ثم أضفه.</p></div>'+
  '<div id="externalSuggestions" class="manual-suggestions manual-external-results" hidden></div>'+
  '</div>')+
- '<details class="manual-advanced"><summary>خيارات إضافية: إدخال باركود (غير مطلوب)</summary>'+
+ (activeLine.selectedFromCatalog?'':'<details class="manual-advanced"><summary>خيارات إضافية: إدخال باركود (غير مطلوب)</summary>'+
  '<div class="field"><label for="activeBarcode">الباركود لمن يرغب في حفظه</label>'+
- '<input id="activeBarcode" type="text" inputmode="numeric" autocomplete="off" data-line="barcode" value="'+h(activeLine.barcode||'')+'" placeholder="اتركه فارغًا إن لم يتوفر"></div></details>'+
+ '<input id="activeBarcode" type="text" inputmode="numeric" autocomplete="off" data-line="barcode" value="'+h(activeLine.barcode||'')+'" placeholder="اتركه فارغًا إن لم يتوفر"></div></details>')+
  '<div class="grid cols2">'+
  options('unit','نوع الكمية أو الوزن',activeLine.unit,UNITS.map(function(x){return [x,x]})).replace('name="unit"','name="unit" data-line="unit"')+
  field('عدد الحبات أو الوزن','quantity',activeLine.quantity,'number','data-line="quantity" min="0.001" step="any"')+
