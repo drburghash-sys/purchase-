@@ -1,6 +1,6 @@
 /* راصد المشتريات — الإدخال اليدوي ودليل الأصناف. لا يحتاج تصوير الفاتورة. */
 'use strict';
-var MANUAL_DRAFT_KEY='rasid-manual-inprogress-v1',entry=null,activeLine=null,editLine=-1,entryPinned=false;
+var MANUAL_DRAFT_KEY='rasid-manual-inprogress-v1',entry=null,activeLine=null,editLine=-1,entryPinned=false,externalSearchSeq=0,externalSearchTimer=null,externalSearchResults=new Map();
 var UNITS=['حبة','عبوة','كجم','جرام','لتر','مل','متر','دزينة'];
 function downloadFile(filename,content,type){
  var blob=new Blob([content],{type:type||'application/json;charset=utf-8'}),url=URL.createObjectURL(blob),link=document.createElement('a');
@@ -62,12 +62,14 @@ function manualHead(){var knownStores=shops();return '<div class="twocol">'+
  field('رقم الفاتورة (اختياري)','invoiceNo',entry.invoiceNo,'text','data-purchase="invoiceNo"')+'</div>'}
 function suggestions(text){
  var q=norm(text),p=canonicalList();
- if(q)p=p.filter(function(x){return norm(x.name).includes(q)});
+ if(q)p=p.filter(function(x){return norm(x.name+' '+(x.brand||'')+' '+(x.barcode||'')).includes(q)});
  return p.slice(0,9).map(function(x){return '<button type="button" class="manual-option" data-pickproduct="'+h(x.id)+'"><strong>'+h(x.name)+'</strong><small>'+h(x.unit||'حبة')+' • '+h(x.category||'أخرى')+'</small></button>'}).join('')||(q?'<p class="hint">اسم جديد؛ سيُحفظ في دليل الأصناف عند اعتماد الشراء.</p>':'<p class="hint">اكتب جزءًا من الاسم أو اختر من مسمياتك المحفوظة.</p>')
 }
 function itemInput(){return '<div class="manual-item-form">'+
  '<div class="field"><label>اسم الصنف — اكتب أو اختر اسمًا محفوظًا</label><input id="activeProductName" autocomplete="off" value="'+h(activeLine.name)+'" placeholder="مثال: تونة 80 جرام" data-line="name"></div>'+
  '<div id="manualSuggestions" class="manual-suggestions">'+suggestions(activeLine.name)+'</div>'+
+ '<div id="externalSuggestions" class="manual-suggestions manual-external-results"><span class="hint">ابحث في كتالوج خارجي مُرخّص من الإعدادات.</span></div>'+
+ '<div class="field"><label>الباركود (اختياري)</label><input id="activeBarcode" data-line="barcode" inputmode="numeric" value="'+h(activeLine.barcode||'')+'" placeholder="أدخل أو امسح الباركود"></div>'+
  '<div class="grid cols2">'+
  options('unit','نوع الكمية أو الوزن',activeLine.unit,UNITS.map(function(x){return [x,x]})).replace('name="unit"','name="unit" data-line="unit"')+
  field('عدد الحبات أو الوزن','quantity',activeLine.quantity,'number','data-line="quantity" min="0.001" step="any"')+
@@ -94,18 +96,43 @@ function renderManual(){
  '<div class="alert info">لا نضيف الضريبة على الأسعار مرة ثانية؛ أسعار الأصناف تُسجل شاملة للضريبة كما في الفاتورة.</div></div>'+
  '<div class="sheet-foot">'+btn('حفظ الشراء كاملًا','manualSave','primary')+btn('إغلاق مع حفظ المسودة','manualClose','secondary')+'</div></div>'
 }
-function renderSuggestionList(){var node=document.getElementById('manualSuggestions');if(node)node.innerHTML=suggestions(activeLine.name)}
+function externalSearch(q){
+ var seq=++externalSearchSeq;clearTimeout(externalSearchTimer);
+ var node=drawer.querySelector('#externalSuggestions');
+ if(!node||!window.RasidExternalCatalog)return;
+ if(String(q||'').trim().length<2){node.textContent='ابحث باسم منتج أو باركود في الكتالوج الخارجي.';return}
+ externalSearchTimer=setTimeout(async function(){
+  try{
+   var rows=await window.RasidExternalCatalog.search(q,9);
+   if(seq!==externalSearchSeq)return;
+   externalSearchResults=new Map(rows.map(function(p){return [p.id,p]}));
+   var el=drawer.querySelector('#externalSuggestions');if(!el)return;
+   el.innerHTML=rows.length?rows.map(function(p){
+    return '<button type="button" class="manual-option" data-external-product="'+h(p.id)+'"><strong>'+h(p.name)+'</strong><small>'+h([p.brand,p.size,p.barcode].filter(Boolean).join(' • '))+' • '+h(p.source)+'</small></button>'
+   }).join(''):'<span class="hint">لا يوجد منتج مطابق في الكتالوج الخارجي.</span>';
+  }catch(error){var el=drawer.querySelector('#externalSuggestions');if(el&&seq===externalSearchSeq)el.textContent='تعذر البحث: '+error.message}
+ },200);
+}
+function renderSuggestionList(){
+ var node=drawer.querySelector('#manualSuggestions');if(node)node.innerHTML=suggestions(activeLine.name);
+ externalSearch(activeLine.barcode&&activeLine.barcode.length>=8?activeLine.barcode:activeLine.name);
+}
 function updateTotalPreview(){if(!entry)return;var v=document.getElementById('withoutVat'),d=document.getElementById('totalDifference'),lines=add(entry.items,function(i){return i.total});if(v)v.textContent=fmt(Math.max(0,val(entry.total)-val(entry.vat)),3)+' ر.س';if(d)d.textContent='فرق مجموع الأصناف والإجمالي: '+fmt(round3(lines-val(entry.total)),3)+' ر.س'}
 function manualChangeField(node){
  var k=node.dataset.purchase,l=node.dataset.line;
  if(k){entry[k]=['total','vat'].includes(k)?round3(val(node.value)):node.value;if(k==='total')entryPinned=true;updateTotalPreview()}
  if(l){activeLine[l]=['total','quantity','unitPrice'].includes(l)?round3(val(node.value)):node.value;
-  if(l==='name'){var old=activeLine.productId&&catalogById(activeLine.productId);if(old&&norm(old.name)!==norm(activeLine.name))activeLine.productId='';renderSuggestionList()}
+  if(l==='name'){var old=activeLine.productId&&catalogById(activeLine.productId);if(old&&norm(old.name)!==norm(activeLine.name))activeLine.productId='';renderSuggestionList()}if(l==='barcode')renderSuggestionList()
   if(l==='quantity'||l==='unitPrice'){activeLine.total=round3(val(activeLine.quantity)*val(activeLine.unitPrice));var totalInput=drawer.querySelector('input[data-line="total"]');if(totalInput)totalInput.value=activeLine.total}
  }
  persistManualDraft()
 }
-function productMatch(item){if(item.productId&&catalogById(item.productId))return catalogById(item.productId);return (db.catalog||[]).find(function(x){return norm(x.name)===norm(item.name)})}
+function productMatch(item){
+ if(item.productId&&catalogById(item.productId))return catalogById(item.productId);
+ var barcode=String(item.barcode||'').replace(/\D/g,'');
+ if(barcode.length>=8){var exact=(db.catalog||[]).find(function(p){return String(p.barcode||'').replace(/\D/g,'')===barcode});if(exact)return exact}
+ return (db.catalog||[]).find(function(p){return norm(p.name)===norm(item.name)&&(!barcode||!p.barcode||p.barcode===barcode)&&(!item.size||!p.size||norm(p.size)===norm(item.size))});
+}
 function commitLine(){
  var name=String(activeLine.name||'').trim();if(!name){alert('اكتب اسم الصنف أو اختره من القائمة');return false;}
  if(!Number.isFinite(val(activeLine.quantity))||val(activeLine.quantity)<=0){alert('الكمية أو الوزن يجب أن يكون أكبر من صفر');return false;}
@@ -135,7 +162,7 @@ function doSave(){
  if(duplicate)return alert('هذه الفاتورة مسجلة بالفعل برقمها وتاريخها ومتجرها');
  out.items.forEach(function(i){
   var p=productMatch(i);
-  if(!p){p={id:'p-'+rid(),name:i.name.trim(),unit:i.unit||'حبة',category:i.category||'أخرى'};db.catalog.push(p)}
+  if(!p){p={id:'p-'+rid(),name:i.name.trim(),unit:i.unit||'حبة',category:i.category||'أخرى',brand:i.brand||'',size:i.size||'',barcode:i.barcode||'',source:i.catalogSource||'إدخال المستخدم'};db.catalog.push(p)}else if(i.barcode&&!p.barcode){p.barcode=i.barcode;p.brand=p.brand||i.brand||'';p.size=p.size||i.size||''}
   i.productId=p.id;i.name=p.name;i.category=p.category||'أخرى';i.manualCanonical=true;
  });
  out.subtotal=round3(val(out.total)-val(out.vat));out.source=out.source||'إدخال يدوي';out.review=Math.abs(gap)>=.01;
