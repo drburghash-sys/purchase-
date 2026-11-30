@@ -193,6 +193,19 @@ root.addEventListener('change',function(e){
  if(e.target.name==='productSelect'){selectedProduct=e.target.value;draw()}
  if(e.target.id==='searchProducts'){prodSearch=e.target.value;selectedProduct='';draw()}
  if(e.target.id==='restoreFile'&&e.target.files&&e.target.files[0]){e.target.files[0].text().then(mergeBackup).catch(function(err){alert('تعذر الاستعادة: '+err.message)})}
+ if(e.target.id==='externalCatalogFile'&&e.target.files&&e.target.files[0]){
+  var file=e.target.files[0],accepted=document.getElementById('catalogImportRights');
+  if(!accepted||!accepted.checked){alert('يجب تأكيد حق استخدام ملف الكتالوج قبل استيراده');e.target.value='';return}
+  if(!window.RasidExternalCatalog){alert('وحدة الكتالوج غير متاحة');return}
+  var status=document.getElementById('externalCatalogProgress');if(status)status.textContent='جارٍ استيراد بيانات المنتجات...';
+  window.RasidExternalCatalog.importFile(file,function(added,skipped){
+   var el=document.getElementById('externalCatalogProgress');if(el)el.textContent='تم تجهيز '+added+' منتج، وتجاوز '+skipped+' سجل غير صالح';
+  }).then(function(done){
+   var el=document.getElementById('externalCatalogProgress');if(el)el.textContent='اكتمل: '+done.inserted+' سجل، والعدد النهائي للكتالوج '+done.count;
+   notify('اكتمل حفظ الكتالوج في متصفحك');
+  }).catch(function(err){var el=document.getElementById('externalCatalogProgress');if(el)el.textContent=err.message;alert('تعذر استيراد الكتالوج: '+err.message)});
+  e.target.value='';
+ }
 });
 function saveCarryForMonth(m,raw){
  if(!/^\d{4}-\d{2}$/.test(m||'')||!budgetLedger().some(function(row){return row.month===m}))return alert('الشهر المطلوب غير موجود في كشف الميزانية');
@@ -233,6 +246,7 @@ root.addEventListener('click',function(e){
  else if(act==='csv')csvExport();
  else if(act==='saveBudget'){var old=db.monthlyBudget;db.monthlyBudget=round3(val(document.getElementById('monthlyBudget').value));if(!persist()){db.monthlyBudget=old;return}draw();notify('تم حفظ الميزانية المرحّلة')}
  else if(act==='undo')undoLast();
+ else if(act==='catalogCount'){if(!window.RasidExternalCatalog)return alert('وحدة الكتالوج غير متاحة');window.RasidExternalCatalog.stats().then(function(n){var el=document.getElementById('externalCatalogCount');if(el)el.textContent=n+' منتج متاح في الكتالوج الخارجي'}).catch(function(err){alert(err.message)})}
  else if(act==='catalogAdd'){var name=prompt('اسم الصنف المعتمد الجديد:');if(!name||!name.trim())return;name=name.trim();if((db.catalog||[]).some(function(x){return norm(x.name)===norm(name)}))return alert('هذا الصنف مسجل بالفعل');var before=copy(db);db.catalog.push({id:'p-'+rid(),name:name,unit:'حبة',category:'أخرى'});if(!persist()){db=before;return}draw();notify('أُضيف الصنف إلى القائمة')}
  else if(act==='catalogRename')renameCatalog(id);
  else if(act==='catalogMerge')mergeCatalog(id);
@@ -241,12 +255,20 @@ drawer.addEventListener('input',function(e){if(!entry)return;var n=e.target;if(n
 drawer.addEventListener('change',function(e){if(!entry)return;var n=e.target;if(n.dataset.purchase||n.dataset.line)manualChangeField(n)});
 drawer.addEventListener('click',function(e){
  if(e.target===drawer){closeManual();return}
- var b=e.target.closest('[data-action],[data-pickproduct]');if(!b||!entry)return;
+ var b=e.target.closest('[data-action],[data-pickproduct],[data-external-product]');if(!b||!entry)return;
+ if(b.hasAttribute('data-external-product')){
+  var product=externalSearchResults.get(b.dataset.externalProduct);if(!product)return;
+  activeLine.productId='';activeLine.name=product.name;activeLine.brand=product.brand;activeLine.size=product.size;
+  activeLine.barcode=product.barcode;activeLine.catalogSource=product.source;activeLine.unit='عبوة';
+  var nameInput=drawer.querySelector('#activeProductName'),barcodeInput=drawer.querySelector('#activeBarcode'),unitInput=drawer.querySelector('select[data-line="unit"]');
+  if(nameInput)nameInput.value=product.name;if(barcodeInput)barcodeInput.value=product.barcode;if(unitInput)unitInput.value='عبوة';
+  renderSuggestionList();persistManualDraft();return;
+ }
  if(b.hasAttribute('data-pickproduct')){
   var p=catalogById(b.dataset.pickproduct);if(!p)return;activeLine.productId=p.id;activeLine.name=p.name;activeLine.unit=p.unit||'حبة';activeLine.category=p.category||'أخرى';
   var n=drawer.querySelector('#activeProductName');if(n)n.value=p.name;
   var u=drawer.querySelector('select[data-line="unit"]');if(u)u.value=activeLine.unit;
-  renderSuggestionList();persistManualDraft();return
+  var bInput=drawer.querySelector('#activeBarcode');if(bInput&&p.barcode){activeLine.barcode=p.barcode;bInput.value=p.barcode}renderSuggestionList();persistManualDraft();return
  }
  var act=b.dataset.action;
  if(act==='manualClose'){persistManualDraft();closeManual();notify('المسودة محفوظة ويمكن إكمالها من شراء جديد')}
