@@ -219,3 +219,49 @@
  .manual-sheet .online-result-name{font-size:14px}
  .manual-sheet .online-result-pick{min-width:58px;font-size:12px;padding:7px}
 }
+
+/* v17: one selected product, then quantity and actual purchase price */
+.manual-sheet .manual-selected-product{
+ border:1px solid #8ec9b7;
+ border-radius:15px;
+ background:#f2fbf7;
+ padding:15px;
+ display:flex;
+ flex-direction:column;
+ gap:8px;
+ min-width:0;
+}
+.manual-sheet .manual-selected-product>.between{align-items:center;gap:8px}
+.manual-sheet .manual-selected-product>.between strong{font-size:13px;color:#0b6a61}
+.manual-sheet .manual-selected-product .secondary.small{
+ border-color:#9fcfc0;color:#12675d;background:white;
+}
+.manual-sheet .manual-selected-name{
+ font-size:17px;font-weight:800;line-height:1.7;
+ color:#14393a;white-space:normal;overflow-wrap:anywhere;
+}
+.manual-sheet .manual-selected-meta{
+ font-size:13px;color:#4d6b6b;line-height:1.55;
+ overflow-wrap:anywhere;
+}
+.manual-sheet .manual-selected-barcode{
+ display:flex;gap:6px;flex-wrap:wrap;align-items:center;
+ font-size:12px;color:#587576;
+}
+.manual-sheet .manual-selected-barcode b{unicode-bidi:isolate;font-size:12px}
+.manual-sheet .manual-selected-product>.hint{margin:2px 0;font-size:12px}
+.manual-sheet .manual-price-history{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:8px;border-top:1px solid #b9ded3;padding-top:11px;margin-top:4px;
+}
+.manual-sheet .manual-price-history>div{
+ display:flex;flex-direction:column;gap:3px;padding:9px 10px;
+ background:white;border:1px solid #d9e9e3;border-radius:10px;min-width:0;
+}
+.manual-sheet .manual-price-history strong{font-size:13px;color:#175e59}
+.manual-sheet .manual-price-history small{font-size:11px;color:#718582;line-height:1.5}
+@media(max-width:450px){
+ .manual-sheet .manual-selected-product{padding:12px}
+ .manual-sheet .manual-selected-name{font-size:16px}
+ .manual-sheet .manual-price-history{grid-template-columns:1fr}
+}
