@@ -67,14 +67,17 @@ function suggestions(text){
 }
 function itemInput(){return '<div class="manual-item-form">'+
  '<div class="field"><label>اسم الصنف — اكتب أو اختر اسمًا محفوظًا</label><input id="activeProductName" autocomplete="off" value="'+h(activeLine.name)+'" placeholder="مثال: تونة 80 جرام" data-line="name"></div>'+
+ '<div class="manual-local-panel"><div class="between"><strong>الأصناف المحفوظة في راصد</strong><span class="pill">دون إنترنت</span></div>'+
+ '<p class="hint">تظهر النتائج من فواتيرك ومن دليل الأصناف فور الكتابة. اختر الصنف ليُستخدم اسمه المعتمد في كل مشترياتك.</p>'+
  '<div id="manualSuggestions" class="manual-suggestions">'+suggestions(activeLine.name)+'</div>'+
- '<div id="externalSuggestions" class="manual-suggestions manual-external-results"><span class="hint">ابحث في كتالوج خارجي مُرخّص من الإعدادات.</span></div>'+
- '<div class="manual-off-panel"><strong>البحث عن المنتج من Open Food Facts</strong>'+
- '<p class="hint">اكتب اسم الصنف في الحقل أعلاه، ثم اضغط «بحث بالاسم». لا تحتاج إلى إدخال باركود.</p>'+
- '<div class="mini-toolbar">'+btn('🔎 بحث بالاسم','offSearchName','primary small')+btn('بحث بالباركود (اختياري)','offSearchBarcode','secondary small')+'</div>'+
- '<p class="hint">البحث يتم بالضغط على الزر وليس عند كل حرف. تحقق من العلامة التجارية والحجم؛ سعر الشراء تدخله من فاتورتك.</p>'+
+ '<div class="mini-toolbar">'+btn('🔎 بحث في أصنافي','localSearch','primary small')+'</div>'+
+ '<div id="localSearchNotice" class="hint"></div></div>'+
+ '<div id="externalSuggestions" class="manual-suggestions manual-external-results"><span class="hint">الكتالوج المستورد من ملف محلي (إن وجد).</span></div>'+
+ '<details class="manual-off-panel" id="optionalOnlineLookup"><summary>بحث اختياري في الإنترنت — قد لا يتوفر الاتصال</summary>'+
+ '<p class="hint">Open Food Facts خدمة خارجية قد يرفض المتصفح الاتصال بها. هذا البحث ليس مطلوبًا لحفظ مشترياتك؛ الأسماء المحفوظة أعلاه تعمل دون اتصال.</p>'+
+ '<div class="mini-toolbar">'+btn('بحث خارجي بالاسم','offSearchName','secondary small')+btn('بحث خارجي بالباركود','offSearchBarcode','secondary small')+'</div>'+
  '<div id="offResults" class="manual-off-results"></div>'+
- '<div class="hint">المصدر: <a href="https://world.openfoodfacts.org/" target="_blank" rel="noopener noreferrer">Open Food Facts</a> (البيانات ODbL، الصور CC BY-SA). قد لا تتوفر بعض المنتجات السعودية.</div></div>'+
+ '<div class="hint">المصدر: <a href="https://world.openfoodfacts.org/" target="_blank" rel="noopener noreferrer">Open Food Facts</a> (بيانات ODbL، الصور CC BY-SA)</div></details>'+
  '<div class="field"><label>الباركود (اختياري)</label><input id="activeBarcode" data-line="barcode" inputmode="numeric" value="'+h(activeLine.barcode||'')+'" placeholder="أدخل أو امسح الباركود"></div>'+
  '<div class="grid cols2">'+
  options('unit','نوع الكمية أو الوزن',activeLine.unit,UNITS.map(function(x){return [x,x]})).replace('name="unit"','name="unit" data-line="unit"')+
@@ -121,7 +124,23 @@ function externalSearch(q){
 }
 function renderSuggestionList(){
  var node=drawer.querySelector('#manualSuggestions');if(node)node.innerHTML=suggestions(activeLine.name);
+ var note=drawer.querySelector('#localSearchNotice');
+ if(note)note.textContent='';
+ // This searches only the device's IndexedDB catalog, never an external server.
  externalSearch(activeLine.barcode&&activeLine.barcode.length>=8?activeLine.barcode:activeLine.name);
+}
+function searchSavedOnly(){
+ var nameField=drawer.querySelector('#activeProductName');
+ var query=String(nameField?nameField.value:activeLine.name||'').trim();
+ var matched=manualLocalMatches(query,'');
+ var items=drawer.querySelector('#manualSuggestions'),message=drawer.querySelector('#localSearchNotice');
+ if(items){
+  items.innerHTML=matched.length?matched.map(function(p){
+   return '<button type="button" class="manual-option" data-pickproduct="'+h(p.id)+'"><strong>'+h(p.name)+'</strong><small>'+h([p.brand,p.size,p.barcode,p.unit].filter(Boolean).join(' • '))+'</small></button>';
+  }).join(''):'<p class="hint">الصنف غير مسجل بعد. اكتب اسمه أعلاه ثم أكمل الكمية والسعر واضغط «إضافة الصنف ثم التالي»؛ وسيُحفظ للاستخدام القادم.</p>';
+ }
+ if(message)message.textContent=matched.length?'تم العثور على '+matched.length+' صنف محفوظ. اختر أحدها.':'لا تحتاج إلى الإنترنت لإضافة هذا الصنف.';
+ return matched;
 }
 function updateTotalPreview(){if(!entry)return;var v=document.getElementById('withoutVat'),d=document.getElementById('totalDifference'),lines=add(entry.items,function(i){return i.total});if(v)v.textContent=fmt(Math.max(0,val(entry.total)-val(entry.vat)),3)+' ر.س';if(d)d.textContent='فرق مجموع الأصناف والإجمالي: '+fmt(round3(lines-val(entry.total)),3)+' ر.س'}
 function manualChangeField(node){
@@ -332,6 +351,7 @@ drawer.addEventListener('click',function(e){
  }
  var act=b.dataset.action;
  if(act==='manualClose'){persistManualDraft();closeManual();notify('المسودة محفوظة ويمكن إكمالها من شراء جديد')}
+ else if(act==='localSearch')searchSavedOnly();
  else if(act==='offSearchName'||act==='offSearch')findOffProducts('name');
  else if(act==='offSearchBarcode')findOffProducts('barcode');
  else if(act==='commitLine')commitLine();
