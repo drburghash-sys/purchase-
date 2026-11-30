@@ -106,9 +106,9 @@ def fetch_hf_subset():
     details = get('splits', {'dataset': dataset})
     splits = details.get('splits', [])
     print('HF dataset split overview: ' + str(splits[:5])[:500] + ' pending=' + str(details.get('pending'))[:100] + ' failed=' + str(details.get('failed'))[:100], flush=True)
-    choice = next((r for r in splits if r.get('split') == 'train' and r.get('config') in ('food','default')), None)
+    choice = next((r for r in splits if r.get('split') == 'food' and r.get('config') == 'default'), None)
     if not choice:
-        choice = next((r for r in splits if r.get('split') == 'train'), None)
+        choice = next((r for r in splits if r.get('split') in ('food','train')), None)
     if not choice:
         raise RuntimeError('Dataset has no available train split')
     print('OFF HF mirror split: ' + str(choice), flush=True)
