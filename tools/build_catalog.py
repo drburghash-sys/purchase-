@@ -103,7 +103,9 @@ def fetch_hf_subset():
         url = base + '/' + endpoint + '?' + urllib.parse.urlencode(query)
         with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': UA}), timeout=45) as r:
             return json.load(r)
-    splits = get('splits', {'dataset': dataset}).get('splits', [])
+    details = get('splits', {'dataset': dataset})
+    splits = details.get('splits', [])
+    print('HF dataset split overview: ' + str(splits[:5])[:500] + ' pending=' + str(details.get('pending'))[:100] + ' failed=' + str(details.get('failed'))[:100], flush=True)
     choice = next((r for r in splits if r.get('split') == 'train' and r.get('config') in ('food','default')), None)
     if not choice:
         choice = next((r for r in splits if r.get('split') == 'train'), None)
