@@ -61,32 +61,39 @@ function manualHead(){var knownStores=shops();return '<div class="twocol">'+
  field('الوقت','time',entry.time||'','time','data-purchase="time"')+
  field('رقم الفاتورة (اختياري)','invoiceNo',entry.invoiceNo,'text','data-purchase="invoiceNo"')+'</div>'}
 function suggestions(text){
- var q=norm(text),p=canonicalList();
- if(q)p=p.filter(function(x){return norm(x.name+' '+(x.brand||'')+' '+(x.barcode||'')).includes(q)});
- return p.slice(0,9).map(function(x){return '<button type="button" class="manual-option" data-pickproduct="'+h(x.id)+'"><strong>'+h(x.name)+'</strong><small>'+h(x.unit||'حبة')+' • '+h(x.category||'أخرى')+'</small></button>'}).join('')||(q?'<p class="hint">اسم جديد؛ سيُحفظ في دليل الأصناف عند اعتماد الشراء.</p>':'<p class="hint">اكتب جزءًا من الاسم أو اختر من مسمياتك المحفوظة.</p>')
+ var q=norm(text),all=canonicalList(),filtered=q?
+  all.filter(function(x){return norm(x.name+' '+(x.brand||'')+' '+(x.size||'')+' '+(x.barcode||'')).includes(q)}):
+  all.slice(0,8);
+ var cards=filtered.slice(0,16).map(function(p){
+  return '<button type="button" class="manual-option" data-pickproduct="'+h(p.id)+'"><strong>'+h(p.name)+'</strong>'+
+   '<small>'+h([p.brand,p.size,p.unit].filter(Boolean).join(' • '))+'</small></button>';
+ }).join('');
+ if(cards)return cards;
+ return '<div class="manual-empty-hint">هذا الصنف غير موجود في قائمة مشترياتك بعد. تابع إدخاله بالاسم الذي كتبته، وأضف الكمية والسعر؛ سيُحفظ تلقائيًا للمرات القادمة.</div>';
 }
-function itemInput(){return '<div class="manual-item-form">'+
- '<div class="field"><label>اسم الصنف — اكتب أو اختر اسمًا محفوظًا</label><input id="activeProductName" autocomplete="off" value="'+h(activeLine.name)+'" placeholder="مثال: تونة 80 جرام" data-line="name"></div>'+
- '<div class="manual-local-panel"><div class="between"><strong>الأصناف المحفوظة في راصد</strong><span class="pill">دون إنترنت</span></div>'+
- '<p class="hint">تظهر النتائج من فواتيرك ومن دليل الأصناف فور الكتابة. اختر الصنف ليُستخدم اسمه المعتمد في كل مشترياتك.</p>'+
+function itemInput(){
+ return '<div class="manual-item-form">'+
+ '<div class="manual-name-first">'+
+ '<div class="field"><label for="activeProductName">اسم الصنف — اكتب الاسم وليس الباركود</label>'+
+ '<input id="activeProductName" type="search" name="productName" autocomplete="off" spellcheck="false" enterkeyhint="next" '+
+ 'value="'+h(activeLine.name)+'" placeholder="ابحث باسم المادة: تونة، حليب، أرز..." data-line="name"></div>'+
+ '<div class="manual-local-panel"><div class="between"><strong>اختر الصنف من النتائج</strong><span class="pill">من الفواتير المحفوظة</span></div>'+
  '<div id="manualSuggestions" class="manual-suggestions">'+suggestions(activeLine.name)+'</div>'+
- '<div class="mini-toolbar">'+btn('🔎 بحث في أصنافي','localSearch','primary small')+'</div>'+
- '<div id="localSearchNotice" class="hint"></div></div>'+
- '<div id="externalSuggestions" class="manual-suggestions manual-external-results"><span class="hint">الكتالوج المستورد من ملف محلي (إن وجد).</span></div>'+
- '<details class="manual-off-panel" id="optionalOnlineLookup"><summary>بحث اختياري في الإنترنت — قد لا يتوفر الاتصال</summary>'+
- '<p class="hint">Open Food Facts خدمة خارجية قد يرفض المتصفح الاتصال بها. هذا البحث ليس مطلوبًا لحفظ مشترياتك؛ الأسماء المحفوظة أعلاه تعمل دون اتصال.</p>'+
- '<div class="mini-toolbar">'+btn('بحث خارجي بالاسم','offSearchName','secondary small')+btn('بحث خارجي بالباركود','offSearchBarcode','secondary small')+'</div>'+
- '<div id="offResults" class="manual-off-results"></div>'+
- '<div class="hint">المصدر: <a href="https://world.openfoodfacts.org/" target="_blank" rel="noopener noreferrer">Open Food Facts</a> (بيانات ODbL، الصور CC BY-SA)</div></details>'+
- '<div class="field"><label>الباركود (اختياري)</label><input id="activeBarcode" data-line="barcode" inputmode="numeric" value="'+h(activeLine.barcode||'')+'" placeholder="أدخل أو امسح الباركود"></div>'+
+ '<p class="hint">لا يلزم الباركود أو الاتصال بالإنترنت. إذا لم تجد الصنف، أكمل الاسم الذي كتبته ثم أضفه.</p></div>'+
+ '<div id="externalSuggestions" class="manual-suggestions manual-external-results" hidden></div>'+
+ '</div>'+
+ '<details class="manual-advanced"><summary>خيارات إضافية: إدخال باركود (غير مطلوب)</summary>'+
+ '<div class="field"><label for="activeBarcode">الباركود لمن يرغب في حفظه</label>'+
+ '<input id="activeBarcode" type="text" inputmode="numeric" autocomplete="off" data-line="barcode" value="'+h(activeLine.barcode||'')+'" placeholder="اتركه فارغًا إن لم يتوفر"></div></details>'+
  '<div class="grid cols2">'+
  options('unit','نوع الكمية أو الوزن',activeLine.unit,UNITS.map(function(x){return [x,x]})).replace('name="unit"','name="unit" data-line="unit"')+
  field('عدد الحبات أو الوزن','quantity',activeLine.quantity,'number','data-line="quantity" min="0.001" step="any"')+
  field('سعر الوحدة / الكيلو','unitPrice',activeLine.unitPrice,'number','data-line="unitPrice" min="0" step="any"')+
  field('الإجمالي لهذا الصنف','total',activeLine.total,'number','data-line="total" min="0" step="any"')+
- '</div><p class="hint">إذا غيّرت الكمية أو السعر يُحسب الإجمالي تلقائيًا، ويمكنك تعديل الإجمالي كما هو مطبوع.</p>'+
+ '</div><p class="hint">إذا غيّرت الكمية أو السعر يُحسب الإجمالي تلقائيًا. يمكنك تصحيح الإجمالي المكتوب على الفاتورة.</p>'+
  '<div class="between">'+(editLine>=0?btn('إلغاء تعديل الصنف','cancelLine','secondary'):'<span></span>')+
- btn(editLine>=0?'تحديث الصنف':'إضافة الصنف ثم التالي ＋','commitLine','primary')+'</div></div>'}
+ btn(editLine>=0?'تحديث الصنف':'إضافة الصنف ثم التالي ＋','commitLine','primary')+'</div></div>';
+}
 function manualRows(){return entry.items.length?entry.items.map(function(i,n){return '<div class="manual-line"><div class="between"><div><strong>'+(n+1)+'. '+h(i.productId&&catalogById(i.productId)?catalogById(i.productId).name:i.name)+'</strong><div class="hint">'+fmt(i.quantity,3)+' '+h(i.unit||'حبة')+' × '+fmt(i.unitPrice,3)+' ر.س</div></div><strong class="money">'+fmt(i.total,3)+' ر.س</strong></div><div class="mini-toolbar">'+btn('تعديل','editLine','secondary small','data-index="'+n+'"')+btn('إزالة','removeLine','danger small','data-index="'+n+'"')+'</div></div>'}).join(''):'<div class="empty">لم تضف أصنافًا بعد. ابدأ بالصنف الأول أعلاه.</div>'}
 function totalsPanel(){var lines=add(entry.items,function(i){return i.total});return '<div class="manual-totalbar"><div class="between"><span>مجموع الأصناف</span><strong id="sumOfLines">'+fmt(lines,3)+' ر.س</strong></div>'+
  '<div class="grid cols2">'+field('إجمالي الفاتورة شامل الضريبة','total',entry.total,'number','data-purchase="total" step="any" min="0"')+
@@ -124,10 +131,8 @@ function externalSearch(q){
 }
 function renderSuggestionList(){
  var node=drawer.querySelector('#manualSuggestions');if(node)node.innerHTML=suggestions(activeLine.name);
- var note=drawer.querySelector('#localSearchNotice');
- if(note)note.textContent='';
- // This searches only the device's IndexedDB catalog, never an external server.
- externalSearch(activeLine.barcode&&activeLine.barcode.length>=8?activeLine.barcode:activeLine.name);
+ // Remote APIs are not called when the customer types a product name.
+ // The input remains fully usable without the network.
 }
 function searchSavedOnly(){
  var nameField=drawer.querySelector('#activeProductName');
