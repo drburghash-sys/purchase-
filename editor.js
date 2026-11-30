@@ -82,7 +82,7 @@ function itemInput(){
  '<div class="mini-toolbar">'+btn('بحث في منتجات الإنترنت','onlineSearch','primary small')+'</div>'+
  '<div id="onlineCatalogMessage" class="hint">ابدأ بكتابة اسم منتج ليظهر من كتالوج الإنترنت عند توفره.</div>'+
  '<div id="onlineCatalogResults" class="manual-online-results"></div>'+
- '<div class="hint">مصدر البيانات: <a href="https://world.openfoodfacts.org/" target="_blank" rel="noopener noreferrer">Open Food Facts</a> — ODbL. الأسعار التي تقارنها في راصد مأخوذة من فواتيرك، وليست عروضًا مباشرة.</div></div>'+
+ '<div class="hint">المصادر: Open Food Facts (بيانات مفتوحة) وسجلات وصفية صغيرة موثقة بروابط صفحات المنتجات. الأسعار التي تقارنها في راصد من فواتيرك وليست أسعار متاجر حية.</div></div>'+
  '<div class="manual-local-panel"><div class="between"><strong>أصنافي المحفوظة (خيار إضافي)</strong><span class="pill">دون إنترنت</span></div>'+
  '<div id="manualSuggestions" class="manual-suggestions">'+suggestions(activeLine.name)+'</div>'+
  '<p class="hint">لا يلزم الباركود أو الاتصال بالإنترنت. إذا لم تجد الصنف، أكمل الاسم الذي كتبته ثم أضفه.</p></div>'+
@@ -170,7 +170,7 @@ async function findOnlineProducts(nameOverride){
    'لم توجد نتيجة لهذا الاسم ضمن '+result.count+' منتج منشور. يمكنك إدخاله يدويًا.';
   panel.innerHTML=products.map(function(p){
    return '<button type="button" class="manual-online-result" data-online-product="'+h(p.id)+'">'+
-    '<span><strong>'+h(p.name)+'</strong><small>'+h([p.brand,p.size,p.barcode].filter(Boolean).join(' • '))+'</small></span>'+
+    '<span><strong>'+h(p.name)+'</strong><small>'+h([p.brand,p.size,p.barcode].filter(Boolean).join(' • '))+'</small><small>المصدر: '+h(p.source||'كتالوج عام')+'</small></span>'+
     '<span class="pill">اختيار</span></button>';
   }).join('');
  }catch(e){
